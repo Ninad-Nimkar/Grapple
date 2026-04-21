@@ -4,1470 +4,923 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Grapple — Mumbai Rooftop Parkour</title>
-    <meta name="description" content="A 3D browser-based parkour game set on Mumbai rooftops with grapple hook mechanics">
+    <meta name="description" content="3D parkour game on Mumbai rooftops with grapple-swing mechanics">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Orbitron:wght@400;700;900&display=swap');
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{overflow:hidden;background:#0a0a0f;font-family:'Rajdhani',sans-serif;cursor:default}
+        body.locked{cursor:none}
+        canvas{display:block}
+        #hud{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:10}
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        /* Crosshair — minimal white + */
+        #crosshair{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:22px;height:22px;opacity:.85}
+        #crosshair::before,#crosshair::after{content:'';position:absolute;background:#fff}
+        #crosshair::before{width:2px;height:22px;left:50%;transform:translateX(-50%)}
+        #crosshair::after{width:22px;height:2px;top:50%;transform:translateY(-50%)}
 
-        body {
-            overflow: hidden;
-            background: #0a0a0f;
-            font-family: 'Rajdhani', sans-serif;
-            cursor: crosshair;
-        }
+        /* Score — top left */
+        #score-display{position:absolute;top:18px;left:22px;font-family:'Orbitron',sans-serif}
+        #score-display .lbl{font-size:10px;color:#888;letter-spacing:2px}
+        #score-display .val{font-size:30px;font-weight:900;color:#fff;letter-spacing:2px;display:block;margin-top:1px}
 
-        canvas {
-            display: block;
-        }
+        /* Speed — top right */
+        #speed-display{position:absolute;top:18px;right:22px;text-align:right;font-family:'Orbitron',sans-serif}
+        #speed-display .lbl{font-size:10px;color:#888;letter-spacing:2px}
+        #speed-number{font-size:34px;font-weight:900;color:#00ffcc;letter-spacing:1px;display:block;margin-top:1px;transition:color .3s}
+        #speed-number.danger{color:#ff4444;animation:pulse .4s ease-in-out infinite alternate}
+        #speed-number.warning{color:#ffaa33}
+        @keyframes pulse{from{opacity:1}to{opacity:.5}}
+        #speed-bar-wrap{width:150px;height:4px;background:rgba(255,255,255,.06);border-radius:2px;margin-top:5px;position:relative;overflow:visible}
+        #speed-bar{height:100%;background:linear-gradient(90deg,#ff4444,#ffaa33 40%,#00ffcc);border-radius:2px;transition:width .12s}
+        #speed-thresh{position:absolute;top:-4px;bottom:-4px;width:2px;background:#ff4444;border-radius:1px}
 
-        /* HUD Overlay */
-        #hud {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 10;
-        }
+        /* Wall-run timer — bottom center */
+        #wallrun-wrap{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);width:180px;opacity:0;transition:opacity .25s;text-align:center}
+        #wallrun-wrap.active{opacity:1}
+        #wallrun-lbl{font-family:'Orbitron',sans-serif;font-size:9px;color:#ff6b35;letter-spacing:3px;margin-bottom:3px}
+        #wallrun-bg{width:100%;height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+        #wallrun-bar{height:100%;background:linear-gradient(90deg,#ff6b35,#ffaa44);border-radius:2px}
 
-        /* Crosshair */
-        #crosshair {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 24px;
-            height: 24px;
-            opacity: 0.7;
-        }
-        #crosshair::before,
-        #crosshair::after {
-            content: '';
-            position: absolute;
-            background: #00ffcc;
-            border-radius: 1px;
-        }
-        #crosshair::before {
-            width: 2px;
-            height: 24px;
-            left: 50%;
-            transform: translateX(-50%);
-        }
-        #crosshair::after {
-            width: 24px;
-            height: 2px;
-            top: 50%;
-            transform: translateY(-50%);
-        }
-        #crosshair .dot {
-            position: absolute;
-            width: 4px;
-            height: 4px;
-            background: #00ffcc;
-            border-radius: 50%;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-        }
+        /* Slide indicator */
+        #slide-indicator{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);font-family:'Orbitron',sans-serif;font-size:12px;color:#00ccff;letter-spacing:3px;opacity:0;transition:opacity .15s}
+        #slide-indicator.active{opacity:1}
 
-        /* Grapple indicator */
-        #grapple-indicator {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 40px;
-            height: 40px;
-            border: 2px solid transparent;
-            border-radius: 50%;
-            transition: border-color 0.2s, box-shadow 0.2s;
-        }
-        #grapple-indicator.active {
-            border-color: #ff6b35;
-            box-shadow: 0 0 15px rgba(255, 107, 53, 0.5);
-            animation: grapplePulse 1s ease-in-out infinite;
-        }
+        /* Controls hint */
+        #controls-bar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:12px;background:rgba(10,10,20,.5);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.05);border-radius:8px;padding:6px 16px}
+        .kh{display:flex;align-items:center;gap:4px;font-size:11px;color:#555}
+        .kh kbd{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:3px;padding:1px 5px;font-family:'Rajdhani',sans-serif;font-weight:600;color:#888;font-size:10px}
 
-        @keyframes grapplePulse {
-            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-            50% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.7; }
-        }
+        /* Speed lines */
+        #speed-lines{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(ellipse at center,transparent 25%,rgba(0,0,0,.45) 100%);z-index:5}
+        #speed-lines.active{opacity:1}
 
-        /* Top-left info panel */
-        #info-panel {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: #e0e0e0;
-            font-size: 14px;
-            line-height: 1.6;
-            background: rgba(10, 10, 20, 0.7);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(0, 255, 204, 0.15);
-            border-radius: 12px;
-            padding: 16px 20px;
-            min-width: 220px;
-        }
-        #info-panel h2 {
-            font-family: 'Orbitron', sans-serif;
-            font-size: 16px;
-            color: #00ffcc;
-            margin-bottom: 8px;
-            letter-spacing: 2px;
-            text-transform: uppercase;
-        }
-        #info-panel .stat {
-            display: flex;
-            justify-content: space-between;
-            padding: 2px 0;
-        }
-        #info-panel .stat .label {
-            color: #888;
-        }
-        #info-panel .stat .value {
-            color: #fff;
-            font-weight: 600;
-        }
+        /* Splash */
+        #splash{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#0a0a1a,#1a0a2e 50%,#0a1a2e);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;transition:opacity .8s,visibility .8s}
+        #splash.hidden{opacity:0;visibility:hidden}
+        #splash h1{font-family:'Orbitron',sans-serif;font-size:62px;font-weight:900;background:linear-gradient(135deg,#00ffcc,#ff6b35);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:6px;margin-bottom:8px}
+        #splash .tag{font-size:16px;color:#777;letter-spacing:4px;text-transform:uppercase;margin-bottom:45px}
+        #splash{cursor:default}
+        #splash .start-btn{pointer-events:all;background:transparent;border:2px solid #00ffcc;color:#00ffcc;font-family:'Orbitron',sans-serif;font-size:15px;padding:13px 44px;border-radius:8px;cursor:pointer;letter-spacing:4px;text-transform:uppercase;transition:all .3s}
+        #splash .start-btn:hover{background:rgba(0,255,204,.1);box-shadow:0 0 30px rgba(0,255,204,.3);transform:translateY(-2px)}
 
-        /* Bottom-center controls */
-        #controls-bar {
-            position: absolute;
-            bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            display: flex;
-            gap: 12px;
-            background: rgba(10, 10, 20, 0.7);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(0, 255, 204, 0.1);
-            border-radius: 12px;
-            padding: 12px 20px;
-        }
-        .key-hint {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 13px;
-            color: #aaa;
-        }
-        .key-hint kbd {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 5px;
-            padding: 2px 8px;
-            font-family: 'Rajdhani', sans-serif;
-            font-weight: 600;
-            color: #00ffcc;
-            font-size: 12px;
-            min-width: 24px;
-            text-align: center;
-        }
+        /* Game Over */
+        #game-over{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(5,0,0,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;opacity:0;visibility:hidden;transition:opacity .6s,visibility .6s}
+        #game-over.show{opacity:1;visibility:visible}
+        #game-over h1{font-family:'Orbitron',sans-serif;font-size:46px;font-weight:900;color:#ff4444;letter-spacing:5px;margin-bottom:6px}
+        #game-over .sub{font-size:15px;color:#ff8888;letter-spacing:3px;font-family:'Orbitron',sans-serif;margin-bottom:10px}
+        #game-over .sc{font-size:38px;font-weight:900;color:#fff;font-family:'Orbitron',sans-serif;letter-spacing:3px;margin-bottom:36px}
+        #game-over .rbtn{pointer-events:all;background:transparent;border:2px solid #ff4444;color:#ff4444;font-family:'Orbitron',sans-serif;font-size:13px;padding:11px 36px;border-radius:8px;cursor:pointer;letter-spacing:4px;text-transform:uppercase;transition:all .3s}
+        #game-over .rbtn:hover{background:rgba(255,68,68,.12);box-shadow:0 0 22px rgba(255,68,68,.3)}
 
-        /* Stamina bar */
-        #stamina-container {
-            position: absolute;
-            bottom: 70px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 240px;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.08);
-            border-radius: 3px;
-            overflow: hidden;
-        }
-        #stamina-bar {
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, #00ffcc, #00cc99);
-            border-radius: 3px;
-            transition: width 0.1s;
-        }
-        #stamina-label {
-            position: absolute;
-            bottom: 80px;
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 11px;
-            color: #00ffcc;
-            letter-spacing: 3px;
-            text-transform: uppercase;
-            font-family: 'Orbitron', sans-serif;
-        }
-
-        /* Grapple cooldown */
-        #grapple-cooldown {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            width: 60px;
-            height: 60px;
-            border-radius: 50%;
-            background: rgba(10, 10, 20, 0.7);
-            backdrop-filter: blur(10px);
-            border: 2px solid rgba(255, 107, 53, 0.3);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-direction: column;
-        }
-        #grapple-cooldown .icon {
-            font-size: 20px;
-        }
-        #grapple-cooldown .cd-text {
-            font-size: 10px;
-            color: #ff6b35;
-            font-family: 'Orbitron', sans-serif;
-            letter-spacing: 1px;
-        }
-        #grapple-cooldown.ready {
-            border-color: #ff6b35;
-            box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
-        }
-
-        /* Speed lines effect */
-        #speed-lines {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            opacity: 0;
-            transition: opacity 0.3s;
-            background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.3) 100%);
-            z-index: 5;
-        }
-        #speed-lines.active {
-            opacity: 1;
-        }
-
-        /* Splash screen */
-        #splash {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a1a2e 100%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 100;
-            transition: opacity 0.8s ease, visibility 0.8s;
-        }
-        #splash.hidden {
-            opacity: 0;
-            visibility: hidden;
-        }
-        #splash h1 {
-            font-family: 'Orbitron', sans-serif;
-            font-size: 64px;
-            font-weight: 900;
-            background: linear-gradient(135deg, #00ffcc, #ff6b35);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-            letter-spacing: 6px;
-            margin-bottom: 10px;
-        }
-        #splash .tagline {
-            font-size: 18px;
-            color: #888;
-            letter-spacing: 4px;
-            text-transform: uppercase;
-            margin-bottom: 50px;
-        }
-        #splash .start-btn {
-            pointer-events: all;
-            background: transparent;
-            border: 2px solid #00ffcc;
-            color: #00ffcc;
-            font-family: 'Orbitron', sans-serif;
-            font-size: 16px;
-            padding: 14px 48px;
-            border-radius: 8px;
-            cursor: pointer;
-            letter-spacing: 4px;
-            text-transform: uppercase;
-            transition: all 0.3s ease;
-        }
-        #splash .start-btn:hover {
-            background: rgba(0, 255, 204, 0.1);
-            box-shadow: 0 0 30px rgba(0, 255, 204, 0.3);
-            transform: translateY(-2px);
-        }
-
-        /* Notification toast */
-        #toast {
-            position: fixed;
-            top: 80px;
-            left: 50%;
-            transform: translateX(-50%) translateY(-20px);
-            background: rgba(255, 107, 53, 0.15);
-            border: 1px solid rgba(255, 107, 53, 0.4);
-            color: #ff6b35;
-            font-family: 'Orbitron', sans-serif;
-            font-size: 13px;
-            letter-spacing: 2px;
-            padding: 10px 24px;
-            border-radius: 8px;
-            opacity: 0;
-            transition: opacity 0.3s, transform 0.3s;
-            pointer-events: none;
-            z-index: 20;
-        }
-        #toast.show {
-            opacity: 1;
-            transform: translateX(-50%) translateY(0);
-        }
+        /* Toast */
+        #toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.95);background:rgba(0,0,0,.55);border:1px solid rgba(255,107,53,.35);color:#ff6b35;font-family:'Orbitron',sans-serif;font-size:13px;letter-spacing:3px;padding:9px 24px;border-radius:7px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:20}
+        #toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
     </style>
 </head>
 <body>
-
-<!-- Splash Screen -->
-<div id="splash">
-    <h1>GRAPPLE</h1>
-    <p class="tagline">Mumbai Rooftop Parkour</p>
-    <button class="start-btn" id="start-btn">Click to Play</button>
-</div>
-
-<!-- HUD -->
-<div id="hud" style="display:none;">
-    <div id="crosshair"><div class="dot"></div></div>
-    <div id="grapple-indicator"></div>
-
-    <div id="info-panel">
-        <h2>Grapple</h2>
-        <div class="stat"><span class="label">Speed</span><span class="value" id="speed-val">0</span></div>
-        <div class="stat"><span class="label">Height</span><span class="value" id="height-val">0</span></div>
-        <div class="stat"><span class="label">Grapples</span><span class="value" id="grapple-count">0</span></div>
-    </div>
-
-    <div id="grapple-cooldown" class="ready">
-        <span class="icon">🪝</span>
-        <span class="cd-text">READY</span>
-    </div>
-
-    <div id="stamina-label">STAMINA</div>
-    <div id="stamina-container">
-        <div id="stamina-bar"></div>
-    </div>
-
+<div id="splash"><h1>GRAPPLE</h1><p class="tag">Mumbai Rooftop Parkour</p><button class="start-btn" id="start-btn">Click to Play</button></div>
+<div id="game-over"><h1>WIPEOUT</h1><div class="sub" id="go-reason">SPEED TOO LOW</div><div class="sc" id="go-score">0</div><button class="rbtn" id="restart-btn">Try Again</button></div>
+<div id="hud" style="display:none">
+    <div id="crosshair"></div>
+    <div id="score-display"><span class="lbl">SCORE</span><span class="val" id="score-val">0</span></div>
+    <div id="speed-display"><span class="lbl">SPEED</span><span id="speed-number">0</span><div id="speed-bar-wrap"><div id="speed-bar"></div><div id="speed-thresh"></div></div></div>
+    <div id="wallrun-wrap"><div id="wallrun-lbl">WALL RUN</div><div id="wallrun-bg"><div id="wallrun-bar"></div></div></div>
+    <div id="slide-indicator">SLIDE</div>
     <div id="controls-bar">
-        <div class="key-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
-        <div class="key-hint"><kbd>⇧</kbd> Sprint</div>
-        <div class="key-hint"><kbd>␣</kbd> Jump</div>
-        <div class="key-hint"><kbd>E</kbd> Grapple</div>
-        <div class="key-hint"><kbd>Mouse</kbd> Look</div>
+        <div class="kh"><kbd>WASD</kbd> Move</div><div class="kh"><kbd>⇧</kbd> Sprint</div>
+        <div class="kh"><kbd>␣</kbd> Jump</div><div class="kh"><kbd>LMB/E</kbd> Grapple</div>
+        <div class="kh"><kbd>C</kbd> Slide</div>
     </div>
 </div>
-
 <div id="speed-lines"></div>
 <div id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// ── GAME CONFIG ──────────────────────────────────────────────────
-const CONFIG = {
-    MOVE_SPEED: 8,
-    SPRINT_MULTIPLIER: 1.8,
-    JUMP_FORCE: 12,
-    GRAVITY: -28,
-    MOUSE_SENSITIVITY: 0.002,
-    CAMERA_DISTANCE: 8,
-    CAMERA_HEIGHT: 4,
-    CAMERA_SMOOTHING: 0.08,
-    GRAPPLE_RANGE: 50,
-    GRAPPLE_SPEED: 25,
-    GRAPPLE_COOLDOWN: 1.5,
-    MAX_STAMINA: 100,
-    SPRINT_DRAIN: 20,
-    STAMINA_REGEN: 15,
-    PLAYER_HEIGHT: 1.8,
-    PLAYER_RADIUS: 0.4,
-    FOG_COLOR: 0x1a1a2e,
-    SKY_COLOR: 0x0f0f23,
-    AMBIENT_COLOR: 0x334455,
-    SUN_COLOR: 0xffaa55,
+/* ═══════════════════════════════════════════════════════════════════
+   CONFIG
+   ═══════════════════════════════════════════════════════════════════ */
+const C = {
+    MOVE_SPEED: 9, SPRINT_MULT: 1.85, JUMP_FORCE: 13, GRAVITY: -32,
+    MOUSE_SENS: 0.002, AIR_CTRL: 0.35,
+    CAM_DIST: 9, CAM_H: 4.5, CAM_SMOOTH: 0.07,
+    // Grapple
+    GRAPPLE_RANGE: 90, GRAPPLE_COOLDOWN: 0.6, GRAPPLE_SLINGSHOT: 1.45,
+    GRAPPLE_LAUNCH_UP: 9, GRAPPLE_AIR_CTRL: 4.0,
+    // Wall run
+    WR_DURATION: 3.0, WR_SPEED: 17, WR_JUMP_Y: 14, WR_JUMP_OUT: 11,
+    WR_GRAV_MULT: 0.08,
+    // Slide
+    SLIDE_DURATION: 0.85, SLIDE_BOOST: 1.55, SLIDE_COOLDOWN: 1.2, SLIDE_FRICTION: 1.4,
+    // Speed system
+    MIN_SPEED: 3.5, MAX_DISPLAY_SPEED: 45, SPEED_GRACE: 8.0,
+    // Player
+    P_HEIGHT: 1.8, P_RADIUS: 0.4,
+    // World
+    CHUNK_SIZE: 60, CHUNKS_AHEAD: 4, CHUNKS_BEHIND: 2,
+    STREET_Y: 0, GAME_OVER_Y: 3,
 };
 
-// ── GAME STATE ───────────────────────────────────────────────────
-const state = {
-    keys: {},
-    mouseDown: false,
-    yaw: 0,
-    pitch: 0.3,
-    velocity: new THREE.Vector3(),
-    onGround: false,
-    isGrappling: false,
-    grappleTarget: null,
-    grappleLine: null,
-    grappleCooldown: 0,
-    grappleCount: 0,
-    stamina: CONFIG.MAX_STAMINA,
-    playerPos: new THREE.Vector3(0, 25, 0),
-    cameraPos: new THREE.Vector3(),
-    cameraTarget: new THREE.Vector3(),
-    collidables: [],
-    grappables: [],
-    started: false,
+/* ═══════════════════════════════════════════════════════════════════
+   STATE
+   ═══════════════════════════════════════════════════════════════════ */
+const S = {
+    keys: {}, mouseDown: false, yaw: 0, pitch: 0.3,
+    vel: new THREE.Vector3(), onGround: false,
+    started: false, gameOver: false,
+    // grapple
+    isGrappling: false, grapplePoint: null, ropeLength: 0,
+    grappleLine: null, grappleCooldown: 0, grappleCount: 0,
+    // wall run
+    isWR: false, wrTimer: 0, wrNormal: null, wrDir: null,
+    // slide
+    isSliding: false, slideTimer: 0, slideCooldown: 0,
+    // scoring
+    score: 0, speedGrace: C.SPEED_GRACE, momentum: 0,
+    // position / camera
+    pos: new THREE.Vector3(0, 26, 10),
+    camPos: new THREE.Vector3(0, 30, 2),
+    camTgt: new THREE.Vector3(0, 27.5, 10),
 };
 
-// ── HUD ELEMENTS ─────────────────────────────────────────────────
-const hudEl = document.getElementById('hud');
-const speedVal = document.getElementById('speed-val');
-const heightVal = document.getElementById('height-val');
-const grappleCountEl = document.getElementById('grapple-count');
-const staminaBar = document.getElementById('stamina-bar');
-const grappleCooldownEl = document.getElementById('grapple-cooldown');
-const grappleIndicator = document.getElementById('grapple-indicator');
-const speedLines = document.getElementById('speed-lines');
-const toastEl = document.getElementById('toast');
-
-// ── THREE.JS SETUP ───────────────────────────────────────────────
+/* ═══════════════════════════════════════════════════════════════════
+   THREE.JS CORE
+   ═══════════════════════════════════════════════════════════════════ */
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(CONFIG.SKY_COLOR);
-scene.fog = new THREE.FogExp2(CONFIG.FOG_COLOR, 0.008);
+scene.fog = new THREE.FogExp2(0x1f0f08, 0.005);
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 600);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.8;
+renderer.toneMappingExposure = 0.85;
 document.body.appendChild(renderer.domElement);
 
-// ── LIGHTING ─────────────────────────────────────────────────────
-const ambientLight = new THREE.AmbientLight(CONFIG.AMBIENT_COLOR, 0.6);
-scene.add(ambientLight);
+const raycaster = new THREE.Raycaster();
+raycaster.far = C.GRAPPLE_RANGE;
 
-const sunLight = new THREE.DirectionalLight(CONFIG.SUN_COLOR, 1.2);
-sunLight.position.set(50, 80, 30);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 1;
-sunLight.shadow.camera.far = 200;
-sunLight.shadow.camera.left = -100;
-sunLight.shadow.camera.right = 100;
-sunLight.shadow.camera.top = 100;
-sunLight.shadow.camera.bottom = -100;
-scene.add(sunLight);
+/* ── Gradient skybox ── */
+(function createSky() {
+    const geo = new THREE.SphereGeometry(280, 32, 32);
+    const mat = new THREE.ShaderMaterial({
+        uniforms: {
+            topColor:    { value: new THREE.Color(0x060620) },
+            midColor:    { value: new THREE.Color(0x1a1038) },
+            bottomColor: { value: new THREE.Color(0xff7733) },
+        },
+        vertexShader: `varying vec3 vWP;void main(){vWP=(modelMatrix*vec4(position,1.0)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+        fragmentShader: `uniform vec3 topColor;uniform vec3 midColor;uniform vec3 bottomColor;varying vec3 vWP;
+            void main(){float h=normalize(vWP).y;vec3 col;if(h>0.0)col=mix(midColor,topColor,h);else col=mix(midColor,bottomColor,-h*3.0);gl_FragColor=vec4(col,1.0);}`,
+        side: THREE.BackSide,
+    });
+    scene.add(new THREE.Mesh(geo, mat));
+})();
 
-const hemiLight = new THREE.HemisphereLight(0x446688, 0x223344, 0.4);
-scene.add(hemiLight);
+/* ── Lighting — warm sunset ── */
+scene.add(new THREE.AmbientLight(0x553322, 0.5));
 
-// Warm point lights (simulating city glow)
-const warmLight1 = new THREE.PointLight(0xff6633, 0.8, 60);
-warmLight1.position.set(-20, 5, -15);
-scene.add(warmLight1);
+const sun = new THREE.DirectionalLight(0xff8844, 1.3);
+sun.position.set(60, 50, -30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.near = 1; sc.far = 250; sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120;
+scene.add(sun);
 
-const warmLight2 = new THREE.PointLight(0xffaa44, 0.6, 50);
-warmLight2.position.set(30, 8, 20);
-scene.add(warmLight2);
+scene.add(new THREE.HemisphereLight(0x886644, 0x223344, 0.4));
+scene.add(Object.assign(new THREE.PointLight(0xff6633, 0.9, 80), { position: new THREE.Vector3(-25, 8, -15) }));
+scene.add(Object.assign(new THREE.PointLight(0xffaa44, 0.7, 60), { position: new THREE.Vector3(35, 10, 25) }));
 
-// ── MATERIALS ────────────────────────────────────────────────────
-const materials = {
-    concrete: new THREE.MeshStandardMaterial({
-        color: 0x8a8578,
-        roughness: 0.9,
-        metalness: 0.05,
-    }),
-    concreteEdge: new THREE.MeshStandardMaterial({
-        color: 0x6e6a5f,
-        roughness: 0.85,
-        metalness: 0.05,
-    }),
-    waterTank: new THREE.MeshStandardMaterial({
-        color: 0x2a2a2a,
-        roughness: 0.3,
-        metalness: 0.7,
-    }),
-    waterTankBlue: new THREE.MeshStandardMaterial({
-        color: 0x1a3a5c,
-        roughness: 0.4,
-        metalness: 0.5,
-    }),
-    metal: new THREE.MeshStandardMaterial({
-        color: 0x555555,
-        roughness: 0.3,
-        metalness: 0.9,
-    }),
-    rust: new THREE.MeshStandardMaterial({
-        color: 0x8b4513,
-        roughness: 0.8,
-        metalness: 0.4,
-    }),
-    wall: new THREE.MeshStandardMaterial({
-        color: 0xc4b89a,
-        roughness: 0.95,
-        metalness: 0.0,
-    }),
-    wallDark: new THREE.MeshStandardMaterial({
-        color: 0x7a7062,
-        roughness: 0.9,
-        metalness: 0.05,
-    }),
-    player: new THREE.MeshStandardMaterial({
-        color: 0x00ffcc,
-        roughness: 0.3,
-        metalness: 0.6,
-        emissive: 0x00ffcc,
-        emissiveIntensity: 0.15,
-    }),
-    grappleRope: new THREE.LineBasicMaterial({
-        color: 0xff6b35,
-        linewidth: 2,
-    }),
-    ledge: new THREE.MeshStandardMaterial({
-        color: 0x9a8b73,
-        roughness: 0.7,
-        metalness: 0.1,
-    }),
-    glass: new THREE.MeshStandardMaterial({
-        color: 0x88ccff,
-        roughness: 0.1,
-        metalness: 0.2,
-        transparent: true,
-        opacity: 0.3,
-    }),
-    antenna: new THREE.MeshStandardMaterial({
-        color: 0xcccccc,
-        roughness: 0.2,
-        metalness: 0.95,
-    }),
-    ground: new THREE.MeshStandardMaterial({
-        color: 0x1a1a2e,
-        roughness: 1.0,
-        metalness: 0.0,
-    }),
-    clothesLine: new THREE.LineBasicMaterial({
-        color: 0xdddddd,
-    }),
-    fabric: new THREE.MeshStandardMaterial({
-        color: 0xe84393,
-        roughness: 0.9,
-        metalness: 0.0,
-        side: THREE.DoubleSide,
-    }),
-    satellite: new THREE.MeshStandardMaterial({
-        color: 0xdddddd,
-        roughness: 0.3,
-        metalness: 0.8,
-    }),
+/* ═══════════════════════════════════════════════════════════════════
+   MATERIALS
+   ═══════════════════════════════════════════════════════════════════ */
+const M = {
+    concrete:  new THREE.MeshStandardMaterial({ color: 0x8a857a, roughness: .9, metalness: .05 }),
+    edge:      new THREE.MeshStandardMaterial({ color: 0x6e6a5f, roughness: .85, metalness: .05 }),
+    waterTank: new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: .3, metalness: .7 }),
+    tankBlue:  new THREE.MeshStandardMaterial({ color: 0x1a3a5c, roughness: .4, metalness: .5 }),
+    metal:     new THREE.MeshStandardMaterial({ color: 0x454545, roughness: .3, metalness: .9 }),
+    rust:      new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: .8, metalness: .4 }),
+    wallDark:  new THREE.MeshStandardMaterial({ color: 0x7a7062, roughness: .9, metalness: .05 }),
+    player:    new THREE.MeshStandardMaterial({ color: 0x00ffcc, roughness: .3, metalness: .6, emissive: 0x00ffcc, emissiveIntensity: .15 }),
+    antenna:   new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: .2, metalness: .95 }),
+    road:      new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: .95 }),
+    sidewalk:  new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: .9 }),
+    lane:      new THREE.MeshBasicMaterial({ color: 0xdddd77 }),
+    laneCtr:   new THREE.MeshBasicMaterial({ color: 0xffffff }),
+    ropeMat:   new THREE.MeshBasicMaterial({ color: 0xff6b35 }),
 };
+// Building color palette — warm Mumbai variations
+const BLDG_MATS = [
+    new THREE.MeshStandardMaterial({ color: 0xd4c5a0, roughness: .92 }),
+    new THREE.MeshStandardMaterial({ color: 0xb87340, roughness: .88 }),
+    new THREE.MeshStandardMaterial({ color: 0x8a857a, roughness: .9 }),
+    new THREE.MeshStandardMaterial({ color: 0xc4a098, roughness: .9 }),
+    new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: .92 }),
+    new THREE.MeshStandardMaterial({ color: 0xa89070, roughness: .88 }),
+    new THREE.MeshStandardMaterial({ color: 0xc2a67a, roughness: .9 }),
+];
 
-// ── CREATE PLAYER ────────────────────────────────────────────────
-const playerGroup = new THREE.Group();
+/* ═══════════════════════════════════════════════════════════════════
+   PLAYER MODEL
+   ═══════════════════════════════════════════════════════════════════ */
+const PG = new THREE.Group();
+const legM = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: .8, metalness: .2 });
+const pbody = new THREE.Mesh(new THREE.BoxGeometry(.7, 1, .5), M.player);
+pbody.position.y = .5; pbody.castShadow = true; PG.add(pbody);
+const phead = new THREE.Mesh(new THREE.BoxGeometry(.45, .45, .45), M.player);
+phead.position.y = 1.3; phead.castShadow = true; PG.add(phead);
+const pLL = new THREE.Mesh(new THREE.BoxGeometry(.25, .6, .3), legM);
+pLL.position.set(-.18, -.2, 0); pLL.castShadow = true; PG.add(pLL);
+const pRL = pLL.clone(); pRL.position.set(.18, -.2, 0); PG.add(pRL);
+const pLA = new THREE.Mesh(new THREE.BoxGeometry(.2, .7, .25), M.player);
+pLA.position.set(-.5, .5, 0); pLA.castShadow = true; PG.add(pLA);
+const pRA = pLA.clone(); pRA.position.set(.5, .5, 0); PG.add(pRA);
+PG.position.copy(S.pos);
+scene.add(PG);
 
-// Body
-const bodyGeo = new THREE.BoxGeometry(0.7, 1.0, 0.5);
-const body = new THREE.Mesh(bodyGeo, materials.player);
-body.position.y = 0.5;
-body.castShadow = true;
-playerGroup.add(body);
+/* ═══════════════════════════════════════════════════════════════════
+   GRAPPLE ROPE MESH — thick cylinder, 2 segments for sag
+   ═══════════════════════════════════════════════════════════════════ */
+const ropeGeo = new THREE.CylinderGeometry(.09, .09, 1, 8);
+const rope1 = new THREE.Mesh(ropeGeo, M.ropeMat); rope1.visible = false; scene.add(rope1);
+const rope2 = new THREE.Mesh(ropeGeo.clone(), M.ropeMat); rope2.visible = false; scene.add(rope2);
 
-// Head
-const headGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
-const head = new THREE.Mesh(headGeo, materials.player);
-head.position.y = 1.3;
-head.castShadow = true;
-playerGroup.add(head);
-
-// Legs
-const legGeo = new THREE.BoxGeometry(0.25, 0.6, 0.3);
-const leftLeg = new THREE.Mesh(legGeo, new THREE.MeshStandardMaterial({
-    color: 0x222222, roughness: 0.8, metalness: 0.2
-}));
-leftLeg.position.set(-0.18, -0.2, 0);
-leftLeg.castShadow = true;
-playerGroup.add(leftLeg);
-
-const rightLeg = leftLeg.clone();
-rightLeg.position.set(0.18, -0.2, 0);
-playerGroup.add(rightLeg);
-
-// Arms
-const armGeo = new THREE.BoxGeometry(0.2, 0.7, 0.25);
-const leftArm = new THREE.Mesh(armGeo, materials.player);
-leftArm.position.set(-0.5, 0.5, 0);
-leftArm.castShadow = true;
-playerGroup.add(leftArm);
-
-const rightArm = leftArm.clone();
-rightArm.position.set(0.5, 0.5, 0);
-playerGroup.add(rightArm);
-
-playerGroup.position.copy(state.playerPos);
-scene.add(playerGroup);
-
-// ── WORLD BUILDING ───────────────────────────────────────────────
-
-function addCollidable(mesh) {
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    scene.add(mesh);
-    // Store bounding box
-    mesh.geometry.computeBoundingBox();
-    const box = new THREE.Box3().setFromObject(mesh);
-    state.collidables.push({ mesh, box });
-    return mesh;
+function orientCyl(cyl, a, b) {
+    const d = new THREE.Vector3().subVectors(b, a);
+    const l = d.length();
+    if (l < .01) { cyl.visible = false; return; }
+    cyl.position.copy(a).add(b).multiplyScalar(.5);
+    cyl.scale.set(1, l, 1);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    cyl.visible = true;
 }
 
-function addGrappable(mesh, anchorPoint) {
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    scene.add(mesh);
-    mesh.geometry.computeBoundingBox();
-    const box = new THREE.Box3().setFromObject(mesh);
-    state.collidables.push({ mesh, box });
-    state.grappables.push({ mesh, anchor: anchorPoint || mesh.position.clone().add(new THREE.Vector3(0, 1, 0)) });
-    return mesh;
-}
-
-// ── MAIN BUILDING (Player starts here) ──────────────────────────
-function createMainBuilding() {
-    // Main rooftop slab
-    const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(30, 1, 25),
-        materials.concrete
-    );
-    roof.position.set(0, 20, 0);
-    addCollidable(roof);
-
-    // Parapet walls
-    const paraWidth = 0.5;
-    const paraHeight = 1.2;
-
-    // Front parapet
-    const frontPara = new THREE.Mesh(
-        new THREE.BoxGeometry(30, paraHeight, paraWidth),
-        materials.concreteEdge
-    );
-    frontPara.position.set(0, 20.5 + paraHeight/2, 12.5);
-    addCollidable(frontPara);
-
-    // Back parapet
-    const backPara = frontPara.clone();
-    backPara.position.set(0, 20.5 + paraHeight/2, -12.5);
-    addCollidable(backPara);
-
-    // Left parapet
-    const leftPara = new THREE.Mesh(
-        new THREE.BoxGeometry(paraWidth, paraHeight, 25),
-        materials.concreteEdge
-    );
-    leftPara.position.set(-15, 20.5 + paraHeight/2, 0);
-    addCollidable(leftPara);
-
-    // Right parapet
-    const rightPara = leftPara.clone();
-    rightPara.position.set(15, 20.5 + paraHeight/2, 0);
-    addCollidable(rightPara);
-
-    // Staircase room (access to roof)
-    const stairRoom = new THREE.Mesh(
-        new THREE.BoxGeometry(5, 3.5, 4),
-        materials.wallDark
-    );
-    stairRoom.position.set(-10, 22.25, -8);
-    addCollidable(stairRoom);
-
-    // Staircase room top (jumpable ledge)
-    const stairRoomTop = new THREE.Mesh(
-        new THREE.BoxGeometry(5.5, 0.3, 4.5),
-        materials.ledge
-    );
-    stairRoomTop.position.set(-10, 24.15, -8);
-    addGrappable(stairRoomTop, new THREE.Vector3(-10, 24.5, -8));
-
-    // Staircase room door
-    const door = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 2.2, 0.1),
-        materials.rust
-    );
-    door.position.set(-10, 21.6, -5.99);
-    scene.add(door);
-
-    // Building body below roof
-    const buildingBody = new THREE.Mesh(
-        new THREE.BoxGeometry(30, 20, 25),
-        materials.wall
-    );
-    buildingBody.position.set(0, 10, 0);
-    addCollidable(buildingBody);
-}
-
-// ── WATER TANKS ──────────────────────────────────────────────────
-function createWaterTanks() {
-    // Large cylindrical-ish water tank (approximated with box)
-    const tank1 = new THREE.Mesh(
-        new THREE.BoxGeometry(3, 4, 3),
-        materials.waterTank
-    );
-    tank1.position.set(10, 22.5, -8);
-    addGrappable(tank1, new THREE.Vector3(10, 25, -8));
-
-    // Tank stand legs
-    for (let dx of [-1, 1]) {
-        for (let dz of [-1, 1]) {
-            const leg = new THREE.Mesh(
-                new THREE.BoxGeometry(0.3, 2, 0.3),
-                materials.metal
-            );
-            leg.position.set(10 + dx * 1.2, 21.5, -8 + dz * 1.2);
-            scene.add(leg);
-            leg.castShadow = true;
-        }
-    }
-
-    // Second smaller tank (blue)
-    const tank2 = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 2.5, 2),
-        materials.waterTankBlue
-    );
-    tank2.position.set(6, 21.75, 8);
-    addGrappable(tank2, new THREE.Vector3(6, 23.5, 8));
-
-    // Tank stand
-    const stand2 = new THREE.Mesh(
-        new THREE.BoxGeometry(2.2, 1, 2.2),
-        materials.metal
-    );
-    stand2.position.set(6, 21, 8);
-    addCollidable(stand2);
-}
-
-// ── ANTENNA / POLES ──────────────────────────────────────────────
-function createPoles() {
-    // Tall antenna pole
-    const antenna = new THREE.Mesh(
-        new THREE.BoxGeometry(0.15, 8, 0.15),
-        materials.antenna
-    );
-    antenna.position.set(12, 24.5, 10);
-    addGrappable(antenna, new THREE.Vector3(12, 29, 10));
-
-    // Antenna cross bars
-    const crossBar1 = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 0.1, 0.1),
-        materials.antenna
-    );
-    crossBar1.position.set(12, 27, 10);
-    scene.add(crossBar1);
-
-    const crossBar2 = crossBar1.clone();
-    crossBar2.position.set(12, 26, 10);
-    scene.add(crossBar2);
-
-    // Shorter pole with satellite dish
-    const pole2 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 5, 0.12),
-        materials.metal
-    );
-    pole2.position.set(-12, 23, 9);
-    addGrappable(pole2, new THREE.Vector3(-12, 26, 9));
-
-    // Satellite dish (box proxy)
-    const dish = new THREE.Mesh(
-        new THREE.BoxGeometry(1.5, 1.5, 0.3),
-        materials.satellite
-    );
-    dish.position.set(-12, 25, 9);
-    dish.rotation.y = Math.PI / 4;
-    dish.rotation.x = -0.3;
-    scene.add(dish);
-    dish.castShadow = true;
-
-    // Railing poles along edge
-    for (let i = 0; i < 6; i++) {
-        const railing = new THREE.Mesh(
-            new THREE.BoxGeometry(0.08, 1.5, 0.08),
-            materials.metal
-        );
-        railing.position.set(-14.7, 21.5, -10 + i * 4);
-        scene.add(railing);
+function updateRopeVisual() {
+    if (!S.isGrappling || !S.grapplePoint) { rope1.visible = rope2.visible = false; return; }
+    const from = S.pos.clone().add(new THREE.Vector3(0, 1, 0));
+    const to = S.grapplePoint;
+    const dist = from.distanceTo(to);
+    const slack = Math.max(0, S.ropeLength - dist);
+    const sag = Math.min(slack * .45, 4);
+    if (sag < .4) {
+        orientCyl(rope1, from, to); rope2.visible = false;
+    } else {
+        const mid = from.clone().add(to).multiplyScalar(.5);
+        mid.y -= sag;
+        orientCyl(rope1, from, mid);
+        orientCyl(rope2, mid, to);
     }
 }
 
-// ── NEIGHBORING BUILDINGS ────────────────────────────────────────
-function createNeighborBuildings() {
-    const buildings = [
-        // Building to the right (taller)
-        { pos: [25, 12.5, -5], size: [18, 25, 20], roofH: 25, hasLedge: true },
-        // Building behind (shorter)
-        { pos: [-5, 9, -28], size: [22, 18, 16], roofH: 18, hasLedge: true },
-        // Building front-left (medium)
-        { pos: [-28, 10, 10], size: [16, 20, 18], roofH: 20, hasLedge: true },
-        // Building far right (tall)
-        { pos: [50, 17.5, 10], size: [20, 35, 22], roofH: 35, hasLedge: false },
-        // Building far left
-        { pos: [-50, 12, -10], size: [18, 24, 20], roofH: 24, hasLedge: false },
-        // Bridge building (connects to right building)
-        { pos: [25, 12, 18], size: [14, 24, 14], roofH: 24, hasLedge: true },
-    ];
+/* ═══════════════════════════════════════════════════════════════════
+   SEEDED RANDOM (deterministic per-chunk)
+   ═══════════════════════════════════════════════════════════════════ */
+let _rs = 1;
+function rseed(ci) { _rs = ci * 9973 + 7; }
+function rng() { _rs = (_rs * 16807 + 11) % 2147483647; return _rs / 2147483647; }
 
-    buildings.forEach(b => {
-        const building = new THREE.Mesh(
-            new THREE.BoxGeometry(...b.size),
-            materials.wall
-        );
-        building.position.set(...b.pos);
-        addCollidable(building);
+/* ═══════════════════════════════════════════════════════════════════
+   PROCEDURAL CHUNK SYSTEM
+   ═══════════════════════════════════════════════════════════════════ */
+const chunks = new Map();
 
-        // Roof surface
-        const roof = new THREE.Mesh(
-            new THREE.BoxGeometry(b.size[0] + 0.5, 0.3, b.size[2] + 0.5),
-            materials.concrete
-        );
-        roof.position.set(b.pos[0], b.roofH + 0.15, b.pos[2]);
-        addCollidable(roof);
+function chunkIdx(z) { return Math.floor(z / C.CHUNK_SIZE); }
 
-        // Some buildings get water tanks
-        if (b.hasLedge) {
-            const tank = new THREE.Mesh(
-                new THREE.BoxGeometry(2, 2.5, 2),
-                materials.waterTank
-            );
-            tank.position.set(b.pos[0] + 3, b.roofH + 1.5, b.pos[2] - 2);
-            addGrappable(tank, new THREE.Vector3(b.pos[0] + 3, b.roofH + 3, b.pos[2] - 2));
-        }
+function genChunk(ci) {
+    if (chunks.has(ci)) return;
+    rseed(ci);
+    const zBase = ci * C.CHUNK_SIZE;
+    const chunk = { meshes: [], cols: [] };
 
-        // Ledges on some buildings
-        if (b.hasLedge) {
-            const ledge = new THREE.Mesh(
-                new THREE.BoxGeometry(b.size[0] + 1, 0.4, 1.2),
-                materials.ledge
-            );
-            const ledgeY = b.roofH * 0.65;
-            ledge.position.set(b.pos[0], ledgeY, b.pos[2] + b.size[2] / 2 + 0.5);
-            addGrappable(ledge, new THREE.Vector3(b.pos[0], ledgeY + 0.5, b.pos[2] + b.size[2] / 2 + 0.5));
-        }
-    });
+    const addC = (mesh) => {
+        mesh.receiveShadow = true; mesh.castShadow = true;
+        scene.add(mesh);
+        const box = new THREE.Box3().setFromObject(mesh);
+        chunk.meshes.push(mesh);
+        chunk.cols.push({ mesh, box });
+    };
+    const addM = (mesh) => { mesh.receiveShadow = true; scene.add(mesh); chunk.meshes.push(mesh); };
 
-    // Gap jump platform (floating platform between buildings)
-    const platform = new THREE.Mesh(
-        new THREE.BoxGeometry(4, 0.5, 4),
-        materials.ledge
-    );
-    platform.position.set(16.5, 22, -15);
-    addGrappable(platform, new THREE.Vector3(16.5, 23, -15));
-}
+    // ── BUILDINGS (2-4 per chunk) ──
+    const nBldg = 2 + Math.floor(rng() * 3);
+    const slots = [-32, -10, 12, 34];
+    // Shuffle slots
+    for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+    const chosen = slots.slice(0, nBldg);
 
-// ── CLOTHESLINES ─────────────────────────────────────────────────
-function createClotheslines() {
-    // Clothesline poles
-    const poleA = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 2.5, 0.1),
-        materials.metal
-    );
-    poleA.position.set(-5, 21.75, 5);
-    scene.add(poleA);
-
-    const poleB = poleA.clone();
-    poleB.position.set(3, 21.75, 5);
-    scene.add(poleB);
-
-    // Line between poles
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(-5, 23, 5),
-        new THREE.Vector3(3, 23, 5),
-    ]);
-    const line = new THREE.Line(lineGeo, materials.clothesLine);
-    scene.add(line);
-
-    // Hanging clothes (colored rectangles)
-    const colors = [0xe84393, 0x00b894, 0xfdcb6e, 0x6c5ce7, 0xe17055];
-    for (let i = 0; i < 5; i++) {
-        const cloth = new THREE.Mesh(
-            new THREE.PlaneGeometry(0.8, 1.2),
-            new THREE.MeshStandardMaterial({
-                color: colors[i],
-                roughness: 0.9,
-                side: THREE.DoubleSide,
-            })
-        );
-        cloth.position.set(-4 + i * 1.5, 22.2, 5);
-        cloth.rotation.y = Math.random() * 0.3;
-        scene.add(cloth);
+    // Spawn chunk special case: guaranteed building under player
+    if (ci === 0) {
+        createBuilding(chunk, addC, addM, 0, 24, zBase + 15, 28, 22);
     }
-}
 
-// ── GROUND PLANE ─────────────────────────────────────────────────
-function createGround() {
-    const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(400, 400),
-        materials.ground
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -1;
-    ground.receiveShadow = true;
-    scene.add(ground);
-    // Ground collision
-    state.collidables.push({
-        mesh: ground,
-        box: new THREE.Box3(
-            new THREE.Vector3(-200, -2, -200),
-            new THREE.Vector3(200, -0.5, 200)
-        )
-    });
-}
+    for (const sx of chosen) {
+        const x = sx + (rng() - .5) * 8;
+        const z = zBase + 8 + rng() * (C.CHUNK_SIZE - 16);
+        const t = rng();
+        const h = t < .3 ? 18 + rng() * 5 : t < .7 ? 25 + rng() * 7 : 34 + rng() * 11;
+        const w = 13 + rng() * 10;
+        const d = 13 + rng() * 10;
+        createBuilding(chunk, addC, addM, x, h, z, w, d);
+    }
 
-// ── SCATTERED CITY SILHOUETTE ───────────────────────────────────
-function createCitySilhouette() {
-    const silMat = new THREE.MeshStandardMaterial({
-        color: 0x0f0f1a,
-        roughness: 1,
-        metalness: 0,
-    });
+    // ── STREET SECTION ──
+    createStreet(chunk, addM, zBase, C.CHUNK_SIZE);
 
-    for (let i = 0; i < 60; i++) {
-        const w = 8 + Math.random() * 15;
-        const h = 10 + Math.random() * 40;
-        const d = 8 + Math.random() * 15;
-        const building = new THREE.Mesh(
-            new THREE.BoxGeometry(w, h, d),
-            silMat
-        );
-        const angle = Math.random() * Math.PI * 2;
-        const dist = 80 + Math.random() * 120;
-        building.position.set(
-            Math.cos(angle) * dist,
-            h / 2 - 1,
-            Math.sin(angle) * dist
-        );
-        building.receiveShadow = true;
-        scene.add(building);
-
-        // Random lit windows
-        if (Math.random() > 0.4) {
-            const windowCount = Math.floor(Math.random() * 6) + 2;
-            for (let j = 0; j < windowCount; j++) {
-                const win = new THREE.Mesh(
-                    new THREE.BoxGeometry(1, 1.2, 0.1),
-                    new THREE.MeshBasicMaterial({
-                        color: new THREE.Color().setHSL(0.1, 0.6, 0.3 + Math.random() * 0.4),
-                    })
-                );
-                win.position.set(
-                    building.position.x + (Math.random() - 0.5) * w * 0.7,
-                    Math.random() * h * 0.8 + 2,
-                    building.position.z + d / 2 + 0.06
-                );
-                scene.add(win);
+    // ── CITY SILHOUETTE (far background) ──
+    const silMat = new THREE.MeshStandardMaterial({ color: 0x100a08, roughness: 1 });
+    for (let i = 0; i < 12; i++) {
+        const w = 10 + rng() * 18, h = 12 + rng() * 45, d = 10 + rng() * 18;
+        const ang = (rng() - .5) * Math.PI * .8;
+        const dist = 100 + rng() * 100;
+        const bld = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), silMat);
+        bld.position.set(Math.sin(ang) * dist, h / 2 - 1, zBase + C.CHUNK_SIZE / 2 + Math.cos(ang) * dist * .3);
+        addM(bld);
+        // Lit windows
+        if (rng() > .5) {
+            for (let j = 0; j < 4 + rng() * 5; j++) {
+                const wn = new THREE.Mesh(new THREE.BoxGeometry(.8, 1, .08),
+                    new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(.1, .5, .25 + rng() * .35) }));
+                wn.position.set(bld.position.x + (rng() - .5) * w * .6, rng() * h * .7 + 2, bld.position.z + d / 2 + .05);
+                addM(wn);
             }
         }
     }
+
+    chunks.set(ci, chunk);
 }
 
-// ── AC UNITS & DETAILS ──────────────────────────────────────────
-function createRooftopDetails() {
-    // AC outdoor units
-    const acPositions = [[3, 20.8, -10], [-3, 20.8, -10], [8, 20.8, 3]];
-    acPositions.forEach(pos => {
-        const ac = new THREE.Mesh(
-            new THREE.BoxGeometry(1.2, 0.8, 0.6),
-            materials.metal
-        );
-        ac.position.set(...pos);
-        addCollidable(ac);
-
-        // AC fan grill
-        const grill = new THREE.Mesh(
-            new THREE.BoxGeometry(0.8, 0.6, 0.02),
-            new THREE.MeshStandardMaterial({
-                color: 0x333333,
-                roughness: 0.5,
-                metalness: 0.8,
-            })
-        );
-        grill.position.set(pos[0], pos[1], pos[2] + 0.31);
-        scene.add(grill);
-    });
-
-    // Pipes running along roof
-    const pipeGeo = new THREE.BoxGeometry(0.12, 0.12, 20);
-    const pipe1 = new THREE.Mesh(pipeGeo, materials.rust);
-    pipe1.position.set(14, 20.65, 0);
-    scene.add(pipe1);
-
-    const pipe2 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.12, 15),
-        materials.rust
-    );
-    pipe2.position.set(-8, 20.65, 3);
-    pipe2.rotation.y = Math.PI / 6;
-    scene.add(pipe2);
-
-    // Random debris/boxes
-    const debrisPositions = [[2, 20.75, -3], [-6, 20.75, 6], [0, 20.75, 10]];
-    debrisPositions.forEach(pos => {
-        const debris = new THREE.Mesh(
-            new THREE.BoxGeometry(
-                0.5 + Math.random() * 0.5,
-                0.5 + Math.random() * 0.3,
-                0.5 + Math.random() * 0.5
-            ),
-            new THREE.MeshStandardMaterial({
-                color: new THREE.Color().setHSL(0.08, 0.3, 0.3 + Math.random() * 0.2),
-                roughness: 0.9,
-            })
-        );
-        debris.position.set(...pos);
-        debris.rotation.y = Math.random() * Math.PI;
-        addCollidable(debris);
-    });
+function createBuilding(chunk, addC, addM, x, h, z, w, d) {
+    const mat = BLDG_MATS[Math.floor(rng() * BLDG_MATS.length)];
+    // Body
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    body.position.set(x, h / 2, z); addC(body);
+    // Roof slab
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + .6, .3, d + .6), M.concrete);
+    roof.position.set(x, h + .15, z); addC(roof);
+    // Parapet
+    const pH = 1.1, pW = .4;
+    const ry = h + .3 + pH / 2;
+    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge), { position: new THREE.Vector3(x, ry, z + d / 2) }));
+    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge), { position: new THREE.Vector3(x, ry, z - d / 2) }));
+    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge), { position: new THREE.Vector3(x - w / 2, ry, z) }));
+    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge), { position: new THREE.Vector3(x + w / 2, ry, z) }));
+    // Rooftop objects
+    addRooftopObjs(chunk, addC, addM, x, z, w, d, h);
 }
 
-// ── SKYBOX STARS ─────────────────────────────────────────────────
-function createStars() {
-    const starGeo = new THREE.BufferGeometry();
-    const starCount = 2000;
-    const positions = new Float32Array(starCount * 3);
-    for (let i = 0; i < starCount; i++) {
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.random() * Math.PI;
-        const r = 200;
-        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-        positions[i * 3 + 1] = Math.abs(r * Math.cos(phi));
-        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+function addRooftopObjs(chunk, addC, addM, bx, bz, bw, bd, bh) {
+    const roofY = bh + .3;
+    const n = 1 + Math.floor(rng() * 3);
+    for (let i = 0; i < n; i++) {
+        const ox = bx + (rng() - .5) * (bw - 5);
+        const oz = bz + (rng() - .5) * (bd - 5);
+        const t = rng();
+        if (t < .35) {
+            // Water tank
+            const th = 2 + rng() * 2.5;
+            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(2.5, th, 2.5), rng() > .5 ? M.waterTank : M.tankBlue),
+                { position: new THREE.Vector3(ox, roofY + th / 2, oz) }));
+            // Tank legs
+            for (let dx = -1; dx <= 1; dx += 2)
+                for (let dz = -1; dz <= 1; dz += 2)
+                    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.2, 1.5, .2), M.metal),
+                        { position: new THREE.Vector3(ox + dx, roofY + .75, oz + dz), castShadow: true }));
+        } else if (t < .6) {
+            // AC unit
+            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1.2, .8, .8), M.metal),
+                { position: new THREE.Vector3(ox, roofY + .4, oz) }));
+        } else if (t < .8) {
+            // Antenna
+            const ah = 5 + rng() * 6;
+            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.12, ah, .12), M.antenna),
+                { position: new THREE.Vector3(ox, roofY + ah / 2, oz) }));
+        } else {
+            // Staircase room
+            const sh = 2.5 + rng() * 1.5;
+            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, sh, 3.5), M.wallDark),
+                { position: new THREE.Vector3(ox, roofY + sh / 2, oz) }));
+        }
     }
-    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const starMat = new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.5,
-        sizeAttenuation: true,
-    });
-    const stars = new THREE.Points(starGeo, starMat);
-    scene.add(stars);
 }
 
-// ── BUILD WORLD ──────────────────────────────────────────────────
-createMainBuilding();
-createWaterTanks();
-createPoles();
-createNeighborBuildings();
-createClotheslines();
-createGround();
-createCitySilhouette();
-createRooftopDetails();
-createStars();
+function createStreet(chunk, addM, zBase, len) {
+    // Road
+    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(16, .08, len), M.road),
+        { position: new THREE.Vector3(0, .04, zBase + len / 2) }));
+    // Sidewalks
+    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk),
+        { position: new THREE.Vector3(-10, .09, zBase + len / 2) }));
+    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk),
+        { position: new THREE.Vector3(10, .09, zBase + len / 2) }));
+    // Lane markings
+    for (let zo = 2; zo < len; zo += 10) {
+        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane),
+            { position: new THREE.Vector3(-2.5, .09, zBase + zo) }));
+        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane),
+            { position: new THREE.Vector3(2.5, .09, zBase + zo) }));
+        if (zo % 20 < 10)
+            addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.12, .02, 3), M.laneCtr),
+                { position: new THREE.Vector3(0, .09, zBase + zo) }));
+    }
+    // Small ground-level storefronts
+    const nShops = 3 + Math.floor(rng() * 4);
+    for (let i = 0; i < nShops; i++) {
+        const side = rng() > .5 ? -1 : 1;
+        const sw = 4 + rng() * 5, sh = 3 + rng() * 4, sd = 3 + rng() * 3;
+        const sz = zBase + 4 + rng() * (len - 8);
+        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd),
+            BLDG_MATS[Math.floor(rng() * BLDG_MATS.length)]),
+            { position: new THREE.Vector3(side * (14 + rng() * 6), sh / 2, sz), castShadow: true }));
+    }
+}
 
-// ── PLAYER SPAWN ─────────────────────────────────────────────────
-state.playerPos.set(0, 22, 0);
-playerGroup.position.copy(state.playerPos);
+function removeChunk(ci) {
+    const ch = chunks.get(ci);
+    if (!ch) return;
+    for (const m of ch.meshes) {
+        scene.remove(m);
+        if (m.geometry) m.geometry.dispose();
+    }
+    chunks.delete(ci);
+}
 
-// ── INPUT HANDLING ───────────────────────────────────────────────
-document.addEventListener('keydown', e => {
-    state.keys[e.code] = true;
-});
-document.addEventListener('keyup', e => {
-    state.keys[e.code] = false;
-});
-document.addEventListener('mousedown', () => { state.mouseDown = true; });
-document.addEventListener('mouseup', () => { state.mouseDown = false; });
+function updateChunks() {
+    const pc = chunkIdx(S.pos.z);
+    for (let i = pc - C.CHUNKS_BEHIND; i <= pc + C.CHUNKS_AHEAD; i++) genChunk(i);
+    for (const [ci] of chunks) {
+        if (ci < pc - C.CHUNKS_BEHIND - 1 || ci > pc + C.CHUNKS_AHEAD + 1) removeChunk(ci);
+    }
+    // Keep sun near player
+    sun.position.set(S.pos.x + 60, 50, S.pos.z - 30);
+    sun.target.position.copy(S.pos);
+    sun.target.updateMatrixWorld();
+}
 
+/* ── Stars ── */
+(function () {
+    const g = new THREE.BufferGeometry();
+    const p = new Float32Array(2500 * 3);
+    for (let i = 0; i < 2500; i++) {
+        const th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI * .5;
+        p[i * 3] = 250 * Math.sin(ph) * Math.cos(th);
+        p[i * 3 + 1] = 250 * Math.cos(ph) + 30;
+        p[i * 3 + 2] = 250 * Math.sin(ph) * Math.sin(th);
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: .4, sizeAttenuation: true })));
+})();
+
+/* Generate initial chunks */
+for (let i = -1; i <= C.CHUNKS_AHEAD; i++) genChunk(i);
+
+/* ═══════════════════════════════════════════════════════════════════
+   HELPERS — get nearby collidables / meshes
+   ═══════════════════════════════════════════════════════════════════ */
+function nearCols() {
+    const pc = chunkIdx(S.pos.z);
+    const out = [];
+    for (let i = pc - 1; i <= pc + 2; i++) { const ch = chunks.get(i); if (ch) out.push(...ch.cols); }
+    return out;
+}
+function nearMeshes() { return nearCols().map(c => c.mesh); }
+
+/* ═══════════════════════════════════════════════════════════════════
+   INPUT
+   ═══════════════════════════════════════════════════════════════════ */
+document.addEventListener('keydown', e => { S.keys[e.code] = true; });
+document.addEventListener('keyup', e => { S.keys[e.code] = false; });
+document.addEventListener('mousedown', e => { if (e.button === 0) S.mouseDown = true; });
+document.addEventListener('mouseup', e => { if (e.button === 0) { S.mouseDown = false; if (S.isGrappling) endGrapple(); } });
+document.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('mousemove', e => {
-    if (!state.started || !document.pointerLockElement) return;
-    state.yaw -= e.movementX * CONFIG.MOUSE_SENSITIVITY;
-    state.pitch -= e.movementY * CONFIG.MOUSE_SENSITIVITY;
-    state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch));
+    if (!S.started || !document.pointerLockElement) return;
+    S.yaw -= e.movementX * C.MOUSE_SENS;
+    S.pitch += e.movementY * C.MOUSE_SENS;
+    S.pitch = Math.max(-1.2, Math.min(1.2, S.pitch));
 });
 
-// ── START GAME ───────────────────────────────────────────────────
+/* ═══════════════════════════════════════════════════════════════════
+   GAME START / RESTART
+   ═══════════════════════════════════════════════════════════════════ */
 document.getElementById('start-btn').addEventListener('click', () => {
-    document.body.requestPointerLock();
     document.getElementById('splash').classList.add('hidden');
-    hudEl.style.display = 'block';
-    state.started = true;
-    showToast('REACH THE ROOFTOPS');
+    document.getElementById('hud').style.display = 'block';
+    S.started = true; S.gameOver = false; S.speedGrace = C.SPEED_GRACE;
+    try { document.body.requestPointerLock(); } catch(e) {}
+    showToast('KEEP MOVING');
 });
-
 document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && state.started) {
-        // Show a small instruction
-    }
+    document.body.classList.toggle('locked', !!document.pointerLockElement);
 });
-
-// Click to re-lock
 renderer.domElement.addEventListener('click', () => {
-    if (state.started && !document.pointerLockElement) {
-        document.body.requestPointerLock();
-    }
+    if (S.started && !S.gameOver && !document.pointerLockElement) document.body.requestPointerLock();
 });
+document.getElementById('restart-btn').addEventListener('click', resetGame);
 
-// ── TOAST NOTIFICATION ───────────────────────────────────────────
-let toastTimer = null;
-function showToast(msg) {
-    toastEl.textContent = msg;
-    toastEl.classList.add('show');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+function resetGame() {
+    S.pos.set(0, 26, 10); S.vel.set(0, 0, 0);
+    S.score = 0; S.momentum = 0; S.grappleCount = 0; S.grappleCooldown = 0;
+    S.isGrappling = false; S.isWR = false; S.wrTimer = 0;
+    S.isSliding = false; S.slideTimer = 0; S.slideCooldown = 0;
+    S.onGround = false; S.gameOver = false; S.speedGrace = C.SPEED_GRACE;
+    S.yaw = 0; S.pitch = 0.3;
+    if (S.grappleLine) { scene.remove(S.grappleLine); S.grappleLine = null; }
+    rope1.visible = rope2.visible = false;
+    document.getElementById('game-over').classList.remove('show');
+    document.getElementById('hud').style.display = 'block';
+    try { document.body.requestPointerLock(); } catch(e) {}
+    showToast('GO!');
 }
 
-// ── COLLISION DETECTION ──────────────────────────────────────────
-function getPlayerBox() {
-    const halfW = CONFIG.PLAYER_RADIUS;
-    const h = CONFIG.PLAYER_HEIGHT;
+/* ═══════════════════════════════════════════════════════════════════
+   TOAST
+   ═══════════════════════════════════════════════════════════════════ */
+let _tt = null;
+function showToast(m) {
+    const t = document.getElementById('toast');
+    t.textContent = m; t.classList.add('show');
+    if (_tt) clearTimeout(_tt);
+    _tt = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   COLLISION DETECTION — returns { wallHit, wallNormal }
+   ═══════════════════════════════════════════════════════════════════ */
+function playerBox() {
+    const r = C.P_RADIUS, h = S.isSliding ? C.P_HEIGHT * .45 : C.P_HEIGHT;
     return new THREE.Box3(
-        new THREE.Vector3(
-            state.playerPos.x - halfW,
-            state.playerPos.y - 0.5,
-            state.playerPos.z - halfW
-        ),
-        new THREE.Vector3(
-            state.playerPos.x + halfW,
-            state.playerPos.y - 0.5 + h,
-            state.playerPos.z + halfW
-        )
-    );
+        new THREE.Vector3(S.pos.x - r, S.pos.y - .5, S.pos.z - r),
+        new THREE.Vector3(S.pos.x + r, S.pos.y - .5 + h, S.pos.z + r));
 }
 
 function resolveCollisions() {
-    const playerBox = getPlayerBox();
-    state.onGround = false;
+    const pb = playerBox();
+    S.onGround = false;
+    let wallHit = false, wallNormal = null;
+    const cols = nearCols();
 
-    for (const obj of state.collidables) {
-        if (!playerBox.intersectsBox(obj.box)) continue;
+    for (const obj of cols) {
+        if (!pb.intersectsBox(obj.box)) continue;
+        const ix = pb.clone().intersect(obj.box);
+        const sz = new THREE.Vector3(); ix.getSize(sz);
+        const ov = [{ a: 'x', s: sz.x }, { a: 'y', s: sz.y }, { a: 'z', s: sz.z }];
+        ov.sort((a, b) => a.s - b.s);
+        const sm = ov[0];
+        const pc = new THREE.Vector3(), oc = new THREE.Vector3();
+        pb.getCenter(pc); obj.box.getCenter(oc);
 
-        const intersection = playerBox.clone().intersect(obj.box);
-        const size = new THREE.Vector3();
-        intersection.getSize(size);
-
-        // Find the smallest overlap axis
-        const overlaps = [
-            { axis: 'x', size: size.x },
-            { axis: 'y', size: size.y },
-            { axis: 'z', size: size.z },
-        ];
-        overlaps.sort((a, b) => a.size - b.size);
-        const smallest = overlaps[0];
-
-        const playerCenter = new THREE.Vector3();
-        playerBox.getCenter(playerCenter);
-
-        const objCenter = new THREE.Vector3();
-        obj.box.getCenter(objCenter);
-
-        if (smallest.axis === 'y') {
-            if (playerCenter.y > objCenter.y) {
-                // Landing on top
-                state.playerPos.y = obj.box.max.y + 0.5;
-                if (state.velocity.y < 0) {
-                    state.velocity.y = 0;
-                    state.onGround = true;
-                }
+        if (sm.a === 'y') {
+            if (pc.y > oc.y) {
+                S.pos.y = obj.box.max.y + .5;
+                if (S.vel.y < 0) { S.vel.y = 0; S.onGround = true; }
             } else {
-                // Hitting ceiling
-                state.playerPos.y = obj.box.min.y - CONFIG.PLAYER_HEIGHT - 0.5;
-                if (state.velocity.y > 0) state.velocity.y = 0;
+                S.pos.y = obj.box.min.y - (S.isSliding ? C.P_HEIGHT * .45 : C.P_HEIGHT) - .5;
+                if (S.vel.y > 0) S.vel.y = 0;
             }
-        } else if (smallest.axis === 'x') {
-            if (playerCenter.x > objCenter.x) {
-                state.playerPos.x += size.x;
-            } else {
-                state.playerPos.x -= size.x;
-            }
-            state.velocity.x = 0;
+        } else if (sm.a === 'x') {
+            const dir = pc.x > oc.x ? 1 : -1;
+            S.pos.x += sz.x * dir;
+            // During grapple, gentle redirect instead of hard stop
+            if (S.isGrappling) { S.vel.x *= -.3; }
+            else { S.vel.x = 0; wallHit = true; wallNormal = new THREE.Vector3(dir, 0, 0); }
         } else {
-            if (playerCenter.z > objCenter.z) {
-                state.playerPos.z += size.z;
-            } else {
-                state.playerPos.z -= size.z;
-            }
-            state.velocity.z = 0;
+            const dir = pc.z > oc.z ? 1 : -1;
+            S.pos.z += sz.z * dir;
+            if (S.isGrappling) { S.vel.z *= -.3; }
+            else { S.vel.z = 0; wallHit = true; wallNormal = new THREE.Vector3(0, 0, dir); }
         }
     }
+    return { wallHit, wallNormal };
 }
 
-// ── GRAPPLE MECHANICS ────────────────────────────────────────────
-function findNearestGrappable() {
-    let nearest = null;
-    let nearestDist = CONFIG.GRAPPLE_RANGE;
+/* ═══════════════════════════════════════════════════════════════════
+   GRAPPLE — Pendulum Swing Physics (Spiderman feel)
+   ═══════════════════════════════════════════════════════════════════ */
+function camFwd() { const d = new THREE.Vector3(); camera.getWorldDirection(d); return d.normalize(); }
 
-    // Camera forward direction for aiming preference
-    const forward = new THREE.Vector3(
-        Math.sin(state.yaw) * Math.cos(state.pitch),
-        Math.sin(state.pitch),
-        Math.cos(state.yaw) * Math.cos(state.pitch)
-    ).normalize();
+function fireGrapple() {
+    if (S.grappleCooldown > 0 || S.isGrappling) return;
+    raycaster.set(camera.position.clone(), camFwd());
+    const hits = raycaster.intersectObjects(nearMeshes(), false);
+    if (!hits.length) { showToast('NO TARGET'); return; }
 
-    for (const g of state.grappables) {
-        const toTarget = g.anchor.clone().sub(state.playerPos);
-        const dist = toTarget.length();
-        if (dist > CONFIG.GRAPPLE_RANGE) continue;
+    S.isGrappling = true;
+    S.grapplePoint = hits[0].point.clone();
+    S.ropeLength = S.pos.distanceTo(S.grapplePoint);
+    S.grappleCount++;
+    S.grappleCooldown = C.GRAPPLE_COOLDOWN;
 
-        // Weighted by distance and aim direction
-        const dirToTarget = toTarget.clone().normalize();
-        const dot = forward.dot(dirToTarget);
-        const score = dist * (1 - dot * 0.5);
-
-        if (score < nearestDist) {
-            nearestDist = score;
-            nearest = g;
-        }
+    // If on ground, pop up to initiate swing
+    if (S.onGround) {
+        S.vel.y += C.GRAPPLE_LAUNCH_UP;
+        const toAnchor = S.grapplePoint.clone().sub(S.pos).normalize();
+        S.vel.x += toAnchor.x * 10;
+        S.vel.z += toAnchor.z * 10;
+        S.onGround = false;
     }
-    return nearest;
-}
-
-function startGrapple() {
-    if (state.grappleCooldown > 0 || state.isGrappling) return;
-
-    const target = findNearestGrappable();
-    if (!target) {
-        showToast('NO TARGET IN RANGE');
-        return;
-    }
-
-    state.isGrappling = true;
-    state.grappleTarget = target.anchor.clone();
-    state.grappleCount++;
-    state.grappleCooldown = CONFIG.GRAPPLE_COOLDOWN;
-
-    // Create grapple line
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-        state.playerPos.clone(),
-        state.grappleTarget.clone(),
-    ]);
-    state.grappleLine = new THREE.Line(lineGeo, materials.grappleRope);
-    scene.add(state.grappleLine);
-
     showToast('GRAPPLE!');
 }
 
-function updateGrapple(dt) {
-    if (!state.isGrappling) return;
+function updateSwing(dt) {
+    if (!S.isGrappling || !S.grapplePoint) return;
 
-    const toTarget = state.grappleTarget.clone().sub(state.playerPos);
-    const dist = toTarget.length();
+    // Gravity (reduced for airy feel)
+    S.vel.y += C.GRAVITY * .6 * dt;
 
-    if (dist < 2.5) {
-        endGrapple();
-        return;
+    // Air control
+    const fwd = new THREE.Vector3(Math.sin(S.yaw), 0, Math.cos(S.yaw));
+    const rgt = new THREE.Vector3(Math.cos(S.yaw), 0, -Math.sin(S.yaw));
+    const af = C.GRAPPLE_AIR_CTRL;
+    if (S.keys['KeyW']) S.vel.addScaledVector(fwd, af * dt);
+    if (S.keys['KeyS']) S.vel.addScaledVector(fwd, -af * dt);
+    if (S.keys['KeyA']) S.vel.addScaledVector(rgt, -af * dt);
+    if (S.keys['KeyD']) S.vel.addScaledVector(rgt, af * dt);
+
+    // Tentative position
+    S.pos.addScaledVector(S.vel, dt);
+
+    // Pendulum constraint
+    const diff = new THREE.Vector3().subVectors(S.pos, S.grapplePoint);
+    const dist = diff.length();
+    if (dist > S.ropeLength) {
+        // Taut — constrain to sphere
+        const radial = diff.clone().normalize();
+        S.pos.copy(S.grapplePoint).addScaledVector(radial, S.ropeLength);
+        // Remove outward radial velocity
+        const vDot = S.vel.dot(radial);
+        if (vDot > 0) S.vel.addScaledVector(radial, -vDot);
+        // Energy preservation (counter numerical loss)
+        S.vel.multiplyScalar(1 + .12 * dt);
     }
 
-    // Pull player toward target
-    const dir = toTarget.normalize();
-    state.velocity.copy(dir.multiplyScalar(CONFIG.GRAPPLE_SPEED));
-    // Add a slight upward boost
-    state.velocity.y += 3;
+    // Velocity cap
+    const spd = S.vel.length();
+    if (spd > 50) S.vel.multiplyScalar(50 / spd);
 
-    // Update line
-    if (state.grappleLine) {
-        const positions = state.grappleLine.geometry.attributes.position.array;
-        positions[0] = state.playerPos.x;
-        positions[1] = state.playerPos.y + 1;
-        positions[2] = state.playerPos.z;
-        positions[3] = state.grappleTarget.x;
-        positions[4] = state.grappleTarget.y;
-        positions[5] = state.grappleTarget.z;
-        state.grappleLine.geometry.attributes.position.needsUpdate = true;
-    }
+    S.momentum = Math.max(S.momentum, spd);
 }
 
 function endGrapple() {
-    state.isGrappling = false;
-    if (state.grappleLine) {
-        scene.remove(state.grappleLine);
-        state.grappleLine.geometry.dispose();
-        state.grappleLine = null;
-    }
-    // Give upward momentum at the end
-    state.velocity.y = Math.max(state.velocity.y, 6);
+    if (!S.isGrappling) return;
+    S.isGrappling = false;
+
+    // Slingshot boost
+    const spd = S.vel.length();
+    S.vel.multiplyScalar(C.GRAPPLE_SLINGSHOT);
+    S.vel.y = Math.max(S.vel.y, spd * .25);
+    S.vel.y += 5;
+
+    // Cleanup
+    S.grapplePoint = null;
+    rope1.visible = rope2.visible = false;
 }
 
-// ── UPDATE LOOP ──────────────────────────────────────────────────
-function updateCollidableBoxes() {
-    for (const c of state.collidables) {
-        // Boxes are static, but recompute if needed
+/* ═══════════════════════════════════════════════════════════════════
+   WALL RUN
+   ═══════════════════════════════════════════════════════════════════ */
+function startWR(wn) {
+    S.isWR = true; S.wrTimer = C.WR_DURATION;
+    S.wrNormal = wn.clone();
+    const c1 = new THREE.Vector3().crossVectors(wn, new THREE.Vector3(0, 1, 0)).normalize();
+    const c2 = c1.clone().negate();
+    const hv = new THREE.Vector3(S.vel.x, 0, S.vel.z);
+    S.wrDir = hv.dot(c1) >= 0 ? c1 : c2;
+    showToast('WALL RUN');
+}
+
+function updateWR(dt) {
+    if (!S.isWR) return;
+    S.wrTimer -= dt;
+    if (S.wrTimer <= 0) { endWR(false); return; }
+    S.vel.x = S.wrDir.x * C.WR_SPEED;
+    S.vel.z = S.wrDir.z * C.WR_SPEED;
+    S.vel.y = C.GRAVITY * C.WR_GRAV_MULT * dt * 5;
+    S.pos.x -= S.wrNormal.x * .02;
+    S.pos.z -= S.wrNormal.z * .02;
+    S.momentum = Math.max(S.momentum, C.WR_SPEED);
+}
+
+function endWR(jump) {
+    S.isWR = false;
+    if (jump) {
+        S.vel.y = C.WR_JUMP_Y;
+        S.vel.x += S.wrNormal.x * C.WR_JUMP_OUT + S.wrDir.x * C.WR_SPEED * .5;
+        S.vel.z += S.wrNormal.z * C.WR_JUMP_OUT + S.wrDir.z * C.WR_SPEED * .5;
+        showToast('WALL JUMP!');
+    }
+    S.wrNormal = S.wrDir = null;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   SLIDE
+   ═══════════════════════════════════════════════════════════════════ */
+function startSlide() {
+    S.isSliding = true;
+    S.slideTimer = C.SLIDE_DURATION;
+    S.vel.x *= C.SLIDE_BOOST;
+    S.vel.z *= C.SLIDE_BOOST;
+}
+
+function updateSlide(dt) {
+    if (!S.isSliding) return;
+    S.slideTimer -= dt;
+    S.vel.x *= (1 - C.SLIDE_FRICTION * dt);
+    S.vel.z *= (1 - C.SLIDE_FRICTION * dt);
+    if (S.slideTimer <= 0 || !S.onGround) {
+        S.isSliding = false;
+        S.slideCooldown = C.SLIDE_COOLDOWN;
     }
 }
 
-let prevTime = performance.now();
+/* ═══════════════════════════════════════════════════════════════════
+   GAME OVER
+   ═══════════════════════════════════════════════════════════════════ */
+function triggerGO(reason) {
+    S.gameOver = true;
+    endGrapple();
+    document.getElementById('go-reason').textContent = reason;
+    document.getElementById('go-score').textContent = Math.floor(S.score);
+    document.getElementById('game-over').classList.add('show');
+    document.exitPointerLock();
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   MAIN UPDATE LOOP
+   ═══════════════════════════════════════════════════════════════════ */
+let prevT = performance.now();
 
 function update() {
     const now = performance.now();
-    const dt = Math.min((now - prevTime) / 1000, 0.05);
-    prevTime = now;
+    const dt = Math.min((now - prevT) / 1000, .05);
+    prevT = now;
 
-    if (!state.started) {
-        renderer.render(scene, camera);
-        requestAnimationFrame(update);
-        return;
-    }
+    if (!S.started || S.gameOver) { renderer.render(scene, camera); requestAnimationFrame(update); return; }
 
-    // ── Movement Direction ──
-    const forward = new THREE.Vector3(Math.sin(state.yaw), 0, Math.cos(state.yaw));
-    const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+    // ── Chunk management ──
+    updateChunks();
 
-    const isSprinting = state.keys['ShiftLeft'] || state.keys['ShiftRight'];
-    let speed = CONFIG.MOVE_SPEED;
-    if (isSprinting && state.stamina > 0) {
-        speed *= CONFIG.SPRINT_MULTIPLIER;
-        state.stamina -= CONFIG.SPRINT_DRAIN * dt;
+    // ── Movement vectors ──
+    const fwd = new THREE.Vector3(Math.sin(S.yaw), 0, Math.cos(S.yaw));
+    const rgt = new THREE.Vector3(Math.cos(S.yaw), 0, -Math.sin(S.yaw));
+    const isSprint = S.keys['ShiftLeft'] || S.keys['ShiftRight'];
+    let spd = C.MOVE_SPEED;
+    if (isSprint) spd *= C.SPRINT_MULT;
+
+    const md = new THREE.Vector3();
+    if (S.keys['KeyW']) md.add(fwd);
+    if (S.keys['KeyS']) md.sub(fwd);
+    if (S.keys['KeyA']) md.sub(rgt);
+    if (S.keys['KeyD']) md.add(rgt);
+    if (md.lengthSq() > 0) md.normalize();
+
+    // ── State machine ──
+    if (S.isWR) {
+        updateWR(dt);
+        if (S.keys['Space']) { endWR(true); S.keys['Space'] = false; }
+    } else if (S.isGrappling) {
+        updateSwing(dt);
+        if (S.keys['Space']) { endGrapple(); S.vel.y = Math.max(S.vel.y, C.JUMP_FORCE); S.keys['Space'] = false; }
+    } else if (S.isSliding) {
+        // Gravity + slide
+        S.vel.y += C.GRAVITY * dt;
+        updateSlide(dt);
+        S.pos.addScaledVector(S.vel, dt);
     } else {
-        state.stamina = Math.min(CONFIG.MAX_STAMINA, state.stamina + CONFIG.STAMINA_REGEN * dt);
-    }
-    state.stamina = Math.max(0, state.stamina);
-
-    // Movement input
-    const moveDir = new THREE.Vector3();
-    if (state.keys['KeyW']) moveDir.add(forward);
-    if (state.keys['KeyS']) moveDir.sub(forward);
-    if (state.keys['KeyA']) moveDir.sub(right);
-    if (state.keys['KeyD']) moveDir.add(right);
-
-    if (moveDir.lengthSq() > 0) {
-        moveDir.normalize();
-    }
-
-    if (!state.isGrappling) {
-        // Apply horizontal movement with damping
-        const targetVelX = moveDir.x * speed;
-        const targetVelZ = moveDir.z * speed;
-        const accel = state.onGround ? 15 : 5;
-        state.velocity.x += (targetVelX - state.velocity.x) * Math.min(accel * dt, 1);
-        state.velocity.z += (targetVelZ - state.velocity.z) * Math.min(accel * dt, 1);
-
-        // Gravity
-        state.velocity.y += CONFIG.GRAVITY * dt;
-
-        // Jump
-        if ((state.keys['Space']) && state.onGround) {
-            state.velocity.y = CONFIG.JUMP_FORCE;
-            state.onGround = false;
+        // Normal movement
+        const accel = S.onGround ? 15 : 5;
+        const tvx = md.x * spd, tvz = md.z * spd;
+        if (S.onGround) {
+            S.vel.x += (tvx - S.vel.x) * Math.min(accel * dt, 1);
+            S.vel.z += (tvz - S.vel.z) * Math.min(accel * dt, 1);
+        } else {
+            S.vel.x += (tvx - S.vel.x) * Math.min(accel * dt, 1) * C.AIR_CTRL;
+            S.vel.z += (tvz - S.vel.z) * Math.min(accel * dt, 1) * C.AIR_CTRL;
         }
+        S.vel.y += C.GRAVITY * dt;
+        if (S.keys['Space'] && S.onGround) { S.vel.y = C.JUMP_FORCE; S.onGround = false; S.keys['Space'] = false; }
+        S.pos.addScaledVector(S.vel, dt);
     }
 
-    // Grapple
-    if (state.keys['KeyE'] && !state.isGrappling) {
-        startGrapple();
-        state.keys['KeyE'] = false; // Consume key
+    // ── Grapple trigger — HOLD LMB or E ──
+    const gHeld = S.mouseDown || S.keys['KeyE'];
+    if (gHeld && !S.isGrappling && !S.isWR && S.grappleCooldown <= 0 && document.pointerLockElement) fireGrapple();
+    if (!gHeld && S.isGrappling) endGrapple();
+
+    // ── Slide trigger — C or LCtrl ──
+    if ((S.keys['KeyC'] || S.keys['ControlLeft'] || S.keys['ControlRight'])
+        && S.onGround && !S.isSliding && S.slideCooldown <= 0) {
+        const hs = Math.sqrt(S.vel.x ** 2 + S.vel.z ** 2);
+        if (hs > 4) startSlide();
     }
-    // Release grapple
-    if (!state.keys['KeyE'] && state.isGrappling) {
-        // Let the grapple continue until close to target
+    if (S.slideCooldown > 0) S.slideCooldown -= dt;
+    if (S.grappleCooldown > 0) S.grappleCooldown -= dt;
+
+    // ── Collision ──
+    if (!S.isGrappling) {
+        // Only skip position update for grapple (it does its own in updateSwing)
     }
+    const col = resolveCollisions();
 
-    updateGrapple(dt);
-
-    // Cooldown
-    if (state.grappleCooldown > 0) {
-        state.grappleCooldown -= dt;
+    // Wall run transitions
+    if (col.wallHit && S.isGrappling && col.wallNormal) { endGrapple(); startWR(col.wallNormal); }
+    else if (col.wallHit && !S.onGround && !S.isWR && !S.isGrappling && col.wallNormal) {
+        const hs = Math.sqrt(S.vel.x ** 2 + S.vel.z ** 2);
+        if (hs > 7) startWR(col.wallNormal);
     }
+    if (S.isWR && !col.wallHit) endWR(false);
 
-    // Apply velocity
-    state.playerPos.x += state.velocity.x * dt;
-    state.playerPos.y += state.velocity.y * dt;
-    state.playerPos.z += state.velocity.z * dt;
+    // ── Speed / Score ──
+    const horizSpd = Math.sqrt(S.vel.x ** 2 + S.vel.z ** 2);
+    S.momentum = horizSpd;
+    S.score += horizSpd * dt * 2;
 
-    // Resolve collisions
-    resolveCollisions();
+    // ── Game over checks ──
+    if (S.speedGrace > 0) S.speedGrace -= dt;
+    else if (S.onGround && horizSpd < C.MIN_SPEED && !S.isGrappling && !S.isWR && !S.isSliding) triggerGO('SPEED TOO LOW');
+    if (S.pos.y < C.GAME_OVER_Y) triggerGO('FELL TO THE STREET');
 
-    // Failsafe floor
-    if (state.playerPos.y < -0.5) {
-        state.playerPos.set(0, 22, 0);
-        state.velocity.set(0, 0, 0);
-        showToast('RESPAWNED');
-    }
-
-    // ── Update Player Model ──
-    playerGroup.position.copy(state.playerPos);
-    playerGroup.rotation.y = state.yaw + Math.PI;
-
-    // Leg animation
-    if (moveDir.lengthSq() > 0 && state.onGround) {
-        const legSwing = Math.sin(now * 0.008) * 0.4;
-        leftLeg.rotation.x = legSwing;
-        rightLeg.rotation.x = -legSwing;
-        leftArm.rotation.x = -legSwing * 0.5;
-        rightArm.rotation.x = legSwing * 0.5;
+    // ── Player model ──
+    PG.position.copy(S.pos);
+    PG.rotation.y = S.yaw + Math.PI;
+    // Slide crouch
+    if (S.isSliding) {
+        PG.scale.y = .5;
+        PG.position.y -= .45;
     } else {
-        leftLeg.rotation.x *= 0.9;
-        rightLeg.rotation.x *= 0.9;
-        leftArm.rotation.x *= 0.9;
-        rightArm.rotation.x *= 0.9;
+        PG.scale.y += (1 - PG.scale.y) * .15;
+    }
+    // Animations
+    if (S.isWR) {
+        const sw = Math.sin(now * .015) * .7;
+        pLL.rotation.x = sw; pRL.rotation.x = -sw; pLA.rotation.x = -sw * .6; pRA.rotation.x = sw * .6;
+    } else if (S.isGrappling) {
+        pLA.rotation.x = -1.2; pRA.rotation.x = -1.2;
+        pLL.rotation.x *= .9; pRL.rotation.x *= .9;
+    } else if (md.lengthSq() > 0 && S.onGround) {
+        const sw = Math.sin(now * .008) * .4;
+        pLL.rotation.x = sw; pRL.rotation.x = -sw; pLA.rotation.x = -sw * .5; pRA.rotation.x = sw * .5;
+    } else {
+        pLL.rotation.x *= .9; pRL.rotation.x *= .9; pLA.rotation.x *= .9; pRA.rotation.x *= .9;
     }
 
     // ── Camera ──
-    const camTargetPos = new THREE.Vector3(
-        state.playerPos.x - Math.sin(state.yaw) * Math.cos(state.pitch) * CONFIG.CAMERA_DISTANCE,
-        state.playerPos.y + CONFIG.CAMERA_HEIGHT + Math.sin(state.pitch) * CONFIG.CAMERA_DISTANCE * 0.5,
-        state.playerPos.z - Math.cos(state.yaw) * Math.cos(state.pitch) * CONFIG.CAMERA_DISTANCE
-    );
-
-    state.cameraPos.lerp(camTargetPos, CONFIG.CAMERA_SMOOTHING + dt * 3);
-    const lookAtPos = state.playerPos.clone().add(new THREE.Vector3(0, 1.5, 0));
-    state.cameraTarget.lerp(lookAtPos, CONFIG.CAMERA_SMOOTHING + dt * 3);
-
-    camera.position.copy(state.cameraPos);
-    camera.lookAt(state.cameraTarget);
-
-    // FOV effect for sprinting
-    const targetFov = isSprinting && moveDir.lengthSq() > 0 ? 80 : 70;
-    camera.fov += (targetFov - camera.fov) * 0.05;
+    const cTarget = new THREE.Vector3(
+        S.pos.x - Math.sin(S.yaw) * Math.cos(S.pitch) * C.CAM_DIST,
+        S.pos.y + C.CAM_H + Math.sin(S.pitch) * C.CAM_DIST * .5,
+        S.pos.z - Math.cos(S.yaw) * Math.cos(S.pitch) * C.CAM_DIST);
+    const cSmooth = S.isGrappling ? .035 : C.CAM_SMOOTH;
+    const sf = cSmooth + dt * (S.isGrappling ? 1.5 : 3);
+    S.camPos.lerp(cTarget, sf);
+    const lookP = S.pos.clone().add(new THREE.Vector3(0, 1.5, 0));
+    S.camTgt.lerp(lookP, sf);
+    camera.position.copy(S.camPos);
+    camera.lookAt(S.camTgt);
+    // FOV
+    let tFov = 72;
+    if (S.isGrappling) tFov = 86;
+    else if (S.isWR) tFov = 83;
+    else if (S.isSliding) tFov = 82;
+    else if (isSprint && md.lengthSq() > 0) tFov = 79;
+    camera.fov += (tFov - camera.fov) * .06;
     camera.updateProjectionMatrix();
 
-    // ── Update HUD ──
-    const horizSpeed = Math.sqrt(state.velocity.x ** 2 + state.velocity.z ** 2);
-    speedVal.textContent = horizSpeed.toFixed(1);
-    heightVal.textContent = state.playerPos.y.toFixed(1);
-    grappleCountEl.textContent = state.grappleCount;
-    staminaBar.style.width = (state.stamina / CONFIG.MAX_STAMINA * 100) + '%';
+    // ── Rope visual ──
+    updateRopeVisual();
 
-    // Stamina bar color
-    if (state.stamina < 20) {
-        staminaBar.style.background = 'linear-gradient(90deg, #ff4444, #ff6666)';
-    } else {
-        staminaBar.style.background = 'linear-gradient(90deg, #00ffcc, #00cc99)';
-    }
+    // ── HUD ──
+    document.getElementById('score-val').textContent = Math.floor(S.score);
+    const ds = Math.min(horizSpd, C.MAX_DISPLAY_SPEED);
+    const sn = document.getElementById('speed-number');
+    sn.textContent = ds.toFixed(1);
+    document.getElementById('speed-bar').style.width = (ds / C.MAX_DISPLAY_SPEED * 100) + '%';
+    sn.className = S.speedGrace <= 0 && horizSpd < C.MIN_SPEED ? 'danger' : horizSpd < C.MIN_SPEED * 2 ? 'warning' : '';
+    document.getElementById('speed-thresh').style.left = (C.MIN_SPEED / C.MAX_DISPLAY_SPEED * 100) + '%';
+    // Wall run bar
+    const wrW = document.getElementById('wallrun-wrap');
+    if (S.isWR) { wrW.classList.add('active'); document.getElementById('wallrun-bar').style.width = (S.wrTimer / C.WR_DURATION * 100) + '%'; }
+    else wrW.classList.remove('active');
+    // Slide indicator
+    document.getElementById('slide-indicator').classList.toggle('active', S.isSliding);
+    // Speed lines
+    document.getElementById('speed-lines').classList.toggle('active', horizSpd > 18 || S.isGrappling || S.isWR);
 
-    // Grapple cooldown indicator
-    if (state.grappleCooldown > 0) {
-        grappleCooldownEl.classList.remove('ready');
-        grappleCooldownEl.querySelector('.cd-text').textContent =
-            state.grappleCooldown.toFixed(1) + 's';
-    } else {
-        grappleCooldownEl.classList.add('ready');
-        grappleCooldownEl.querySelector('.cd-text').textContent = 'READY';
-    }
-
-    // Grapple target indicator
-    const nearestTarget = findNearestGrappable();
-    if (nearestTarget && state.grappleCooldown <= 0) {
-        grappleIndicator.classList.add('active');
-    } else {
-        grappleIndicator.classList.remove('active');
-    }
-
-    // Speed lines effect
-    if (horizSpeed > 15 || state.isGrappling) {
-        speedLines.classList.add('active');
-    } else {
-        speedLines.classList.remove('active');
-    }
-
-    // ── Render ──
     renderer.render(scene, camera);
     requestAnimationFrame(update);
 }
-
 requestAnimationFrame(update);
 
-// ── WINDOW RESIZE ────────────────────────────────────────────────
-window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
+/* ═══════════════════════════════════════════════════════════════════
+   WINDOW RESIZE
+   ═══════════════════════════════════════════════════════════════════ */
+addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-});
+    renderer.setSize(innerWidth, innerHeight);});
 </script>
 </body>
 </html>
