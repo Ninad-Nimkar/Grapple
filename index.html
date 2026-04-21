@@ -56,11 +56,11 @@
         #speed-lines.active{opacity:1}
 
         /* Splash */
-        #splash{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#0a0a1a,#1a0a2e 50%,#0a1a2e);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;transition:opacity .8s,visibility .8s}
-        #splash.hidden{opacity:0;visibility:hidden}
+        #splash{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#0a0a1a,#1a0a2e 50%,#0a1a2e);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;transition:opacity .5s;cursor:default}
+        #splash.hidden{opacity:0;pointer-events:none;display:none}
         #splash h1{font-family:'Orbitron',sans-serif;font-size:62px;font-weight:900;background:linear-gradient(135deg,#00ffcc,#ff6b35);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:6px;margin-bottom:8px}
         #splash .tag{font-size:16px;color:#777;letter-spacing:4px;text-transform:uppercase;margin-bottom:45px}
-        #splash{cursor:default}
+
         #splash .start-btn{pointer-events:all;background:transparent;border:2px solid #00ffcc;color:#00ffcc;font-family:'Orbitron',sans-serif;font-size:15px;padding:13px 44px;border-radius:8px;cursor:pointer;letter-spacing:4px;text-transform:uppercase;transition:all .3s}
         #splash .start-btn:hover{background:rgba(0,255,204,.1);box-shadow:0 0 30px rgba(0,255,204,.3);transform:translateY(-2px)}
 
@@ -192,8 +192,8 @@ sc.near = 1; sc.far = 250; sc.left = -120; sc.right = 120; sc.top = 120; sc.bott
 scene.add(sun);
 
 scene.add(new THREE.HemisphereLight(0x886644, 0x223344, 0.4));
-scene.add(Object.assign(new THREE.PointLight(0xff6633, 0.9, 80), { position: new THREE.Vector3(-25, 8, -15) }));
-scene.add(Object.assign(new THREE.PointLight(0xffaa44, 0.7, 60), { position: new THREE.Vector3(35, 10, 25) }));
+const pl1 = new THREE.PointLight(0xff6633, 0.9, 80); pl1.position.set(-25, 8, -15); scene.add(pl1);
+const pl2 = new THREE.PointLight(0xffaa44, 0.7, 60); pl2.position.set(35, 10, 25); scene.add(pl2);
 
 /* ═══════════════════════════════════════════════════════════════════
    MATERIALS
@@ -281,8 +281,8 @@ function updateRopeVisual() {
    SEEDED RANDOM (deterministic per-chunk)
    ═══════════════════════════════════════════════════════════════════ */
 let _rs = 1;
-function rseed(ci) { _rs = ci * 9973 + 7; }
-function rng() { _rs = (_rs * 16807 + 11) % 2147483647; return _rs / 2147483647; }
+function rseed(ci) { _rs = Math.abs(ci * 9973 + 7) + 1; }
+function rng() { _rs = (_rs * 16807 + 11) % 2147483647; if(_rs < 0) _rs += 2147483647; return _rs / 2147483647; }
 
 /* ═══════════════════════════════════════════════════════════════════
    PROCEDURAL CHUNK SYSTEM
@@ -365,10 +365,10 @@ function createBuilding(chunk, addC, addM, x, h, z, w, d) {
     // Parapet
     const pH = 1.1, pW = .4;
     const ry = h + .3 + pH / 2;
-    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge), { position: new THREE.Vector3(x, ry, z + d / 2) }));
-    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge), { position: new THREE.Vector3(x, ry, z - d / 2) }));
-    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge), { position: new THREE.Vector3(x - w / 2, ry, z) }));
-    addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge), { position: new THREE.Vector3(x + w / 2, ry, z) }));
+    const pf = new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge); pf.position.set(x, ry, z + d / 2); addC(pf);
+    const pb = new THREE.Mesh(new THREE.BoxGeometry(w, pH, pW), M.edge); pb.position.set(x, ry, z - d / 2); addC(pb);
+    const plf = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge); plf.position.set(x - w / 2, ry, z); addC(plf);
+    const prt = new THREE.Mesh(new THREE.BoxGeometry(pW, pH, d), M.edge); prt.position.set(x + w / 2, ry, z); addC(prt);
     // Rooftop objects
     addRooftopObjs(chunk, addC, addM, x, z, w, d, h);
 }
@@ -380,52 +380,55 @@ function addRooftopObjs(chunk, addC, addM, bx, bz, bw, bd, bh) {
         const ox = bx + (rng() - .5) * (bw - 5);
         const oz = bz + (rng() - .5) * (bd - 5);
         const t = rng();
+        let mesh;
         if (t < .35) {
             // Water tank
             const th = 2 + rng() * 2.5;
-            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(2.5, th, 2.5), rng() > .5 ? M.waterTank : M.tankBlue),
-                { position: new THREE.Vector3(ox, roofY + th / 2, oz) }));
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, th, 2.5), rng() > .5 ? M.waterTank : M.tankBlue);
+            mesh.position.set(ox, roofY + th / 2, oz); addC(mesh);
             // Tank legs
             for (let dx = -1; dx <= 1; dx += 2)
-                for (let dz = -1; dz <= 1; dz += 2)
-                    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.2, 1.5, .2), M.metal),
-                        { position: new THREE.Vector3(ox + dx, roofY + .75, oz + dz), castShadow: true }));
+                for (let dz = -1; dz <= 1; dz += 2) {
+                    const leg = new THREE.Mesh(new THREE.BoxGeometry(.2, 1.5, .2), M.metal);
+                    leg.position.set(ox + dx, roofY + .75, oz + dz); leg.castShadow = true; addM(leg);
+                }
         } else if (t < .6) {
             // AC unit
-            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(1.2, .8, .8), M.metal),
-                { position: new THREE.Vector3(ox, roofY + .4, oz) }));
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, .8, .8), M.metal);
+            mesh.position.set(ox, roofY + .4, oz); addC(mesh);
         } else if (t < .8) {
             // Antenna
             const ah = 5 + rng() * 6;
-            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.12, ah, .12), M.antenna),
-                { position: new THREE.Vector3(ox, roofY + ah / 2, oz) }));
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(.12, ah, .12), M.antenna);
+            mesh.position.set(ox, roofY + ah / 2, oz); addC(mesh);
         } else {
             // Staircase room
             const sh = 2.5 + rng() * 1.5;
-            addC(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, sh, 3.5), M.wallDark),
-                { position: new THREE.Vector3(ox, roofY + sh / 2, oz) }));
+            mesh = new THREE.Mesh(new THREE.BoxGeometry(4, sh, 3.5), M.wallDark);
+            mesh.position.set(ox, roofY + sh / 2, oz); addC(mesh);
         }
     }
 }
 
 function createStreet(chunk, addM, zBase, len) {
     // Road
-    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(16, .08, len), M.road),
-        { position: new THREE.Vector3(0, .04, zBase + len / 2) }));
+    const road = new THREE.Mesh(new THREE.BoxGeometry(16, .08, len), M.road);
+    road.position.set(0, .04, zBase + len / 2); addM(road);
     // Sidewalks
-    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk),
-        { position: new THREE.Vector3(-10, .09, zBase + len / 2) }));
-    addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk),
-        { position: new THREE.Vector3(10, .09, zBase + len / 2) }));
+    const swL = new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk);
+    swL.position.set(-10, .09, zBase + len / 2); addM(swL);
+    const swR = new THREE.Mesh(new THREE.BoxGeometry(4, .18, len), M.sidewalk);
+    swR.position.set(10, .09, zBase + len / 2); addM(swR);
     // Lane markings
     for (let zo = 2; zo < len; zo += 10) {
-        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane),
-            { position: new THREE.Vector3(-2.5, .09, zBase + zo) }));
-        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane),
-            { position: new THREE.Vector3(2.5, .09, zBase + zo) }));
-        if (zo % 20 < 10)
-            addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(.12, .02, 3), M.laneCtr),
-                { position: new THREE.Vector3(0, .09, zBase + zo) }));
+        const lm1 = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane);
+        lm1.position.set(-2.5, .09, zBase + zo); addM(lm1);
+        const lm2 = new THREE.Mesh(new THREE.BoxGeometry(.18, .02, 4), M.lane);
+        lm2.position.set(2.5, .09, zBase + zo); addM(lm2);
+        if (zo % 20 < 10) {
+            const lmc = new THREE.Mesh(new THREE.BoxGeometry(.12, .02, 3), M.laneCtr);
+            lmc.position.set(0, .09, zBase + zo); addM(lmc);
+        }
     }
     // Small ground-level storefronts
     const nShops = 3 + Math.floor(rng() * 4);
@@ -433,9 +436,9 @@ function createStreet(chunk, addM, zBase, len) {
         const side = rng() > .5 ? -1 : 1;
         const sw = 4 + rng() * 5, sh = 3 + rng() * 4, sd = 3 + rng() * 3;
         const sz = zBase + 4 + rng() * (len - 8);
-        addM(Object.assign(new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd),
-            BLDG_MATS[Math.floor(rng() * BLDG_MATS.length)]),
-            { position: new THREE.Vector3(side * (14 + rng() * 6), sh / 2, sz), castShadow: true }));
+        const shop = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd),
+            BLDG_MATS[Math.floor(rng() * BLDG_MATS.length)]);
+        shop.position.set(side * (14 + rng() * 6), sh / 2, sz); shop.castShadow = true; addM(shop);
     }
 }
 
