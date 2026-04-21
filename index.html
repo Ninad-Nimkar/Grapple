@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grapple — Mumbai Rooftop Parkour</title>
+    <meta name="description" content="A 3D browser-based parkour game set on Mumbai rooftops with grapple hook mechanics">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #0a0a0f;
+            font-family: 'Rajdhani', sans-serif;
+            cursor: crosshair;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        /* HUD Overlay */
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Crosshair */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            opacity: 0.7;
+        }
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: #00ffcc;
+            border-radius: 1px;
+        }
+        #crosshair::before {
+            width: 2px;
+            height: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        #crosshair::after {
+            width: 24px;
+            height: 2px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        #crosshair .dot {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: #00ffcc;
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        /* Grapple indicator */
+        #grapple-indicator {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 40px;
+            height: 40px;
+            border: 2px solid transparent;
+            border-radius: 50%;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        #grapple-indicator.active {
+            border-color: #ff6b35;
+            box-shadow: 0 0 15px rgba(255, 107, 53, 0.5);
+            animation: grapplePulse 1s ease-in-out infinite;
+        }
+
+        @keyframes grapplePulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.15); opacity: 0.7; }
+        }
+
+        /* Top-left info panel */
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #e0e0e0;
+            font-size: 14px;
+            line-height: 1.6;
+            background: rgba(10, 10, 20, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 204, 0.15);
+            border-radius: 12px;
+            padding: 16px 20px;
+            min-width: 220px;
+        }
+        #info-panel h2 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            color: #00ffcc;
+            margin-bottom: 8px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        #info-panel .stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 2px 0;
+        }
+        #info-panel .stat .label {
+            color: #888;
+        }
+        #info-panel .stat .value {
+            color: #fff;
+            font-weight: 600;
+        }
+
+        /* Bottom-center controls */
+        #controls-bar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            background: rgba(10, 10, 20, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 255, 204, 0.1);
+            border-radius: 12px;
+            padding: 12px 20px;
+        }
+        .key-hint {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #aaa;
+        }
+        .key-hint kbd {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 5px;
+            padding: 2px 8px;
+            font-family: 'Rajdhani', sans-serif;
+            font-weight: 600;
+            color: #00ffcc;
+            font-size: 12px;
+            min-width: 24px;
+            text-align: center;
+        }
+
+        /* Stamina bar */
+        #stamina-container {
+            position: absolute;
+            bottom: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 240px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        #stamina-bar {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #00ffcc, #00cc99);
+            border-radius: 3px;
+            transition: width 0.1s;
+        }
+        #stamina-label {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 11px;
+            color: #00ffcc;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Grapple cooldown */
+        #grapple-cooldown {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: rgba(10, 10, 20, 0.7);
+            backdrop-filter: blur(10px);
+            border: 2px solid rgba(255, 107, 53, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+        }
+        #grapple-cooldown .icon {
+            font-size: 20px;
+        }
+        #grapple-cooldown .cd-text {
+            font-size: 10px;
+            color: #ff6b35;
+            font-family: 'Orbitron', sans-serif;
+            letter-spacing: 1px;
+        }
+        #grapple-cooldown.ready {
+            border-color: #ff6b35;
+            box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
+        }
+
+        /* Speed lines effect */
+        #speed-lines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.3) 100%);
+            z-index: 5;
+        }
+        #speed-lines.active {
+            opacity: 1;
+        }
+
+        /* Splash screen */
+        #splash {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: linear-gradient(135deg, #0a0a1a 0%, #1a0a2e 50%, #0a1a2e 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            transition: opacity 0.8s ease, visibility 0.8s;
+        }
+        #splash.hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+        #splash h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 64px;
+            font-weight: 900;
+            background: linear-gradient(135deg, #00ffcc, #ff6b35);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 6px;
+            margin-bottom: 10px;
+        }
+        #splash .tagline {
+            font-size: 18px;
+            color: #888;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            margin-bottom: 50px;
+        }
+        #splash .start-btn {
+            pointer-events: all;
+            background: transparent;
+            border: 2px solid #00ffcc;
+            color: #00ffcc;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 16px;
+            padding: 14px 48px;
+            border-radius: 8px;
+            cursor: pointer;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+            transition: all 0.3s ease;
+        }
+        #splash .start-btn:hover {
+            background: rgba(0, 255, 204, 0.1);
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.3);
+            transform: translateY(-2px);
+        }
+
+        /* Notification toast */
+        #toast {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            background: rgba(255, 107, 53, 0.15);
+            border: 1px solid rgba(255, 107, 53, 0.4);
+            color: #ff6b35;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 13px;
+            letter-spacing: 2px;
+            padding: 10px 24px;
+            border-radius: 8px;
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.3s;
+            pointer-events: none;
+            z-index: 20;
+        }
+        #toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+<!-- Splash Screen -->
+<div id="splash">
+    <h1>GRAPPLE</h1>
+    <p class="tagline">Mumbai Rooftop Parkour</p>
+    <button class="start-btn" id="start-btn">Click to Play</button>
+</div>
+
+<!-- HUD -->
+<div id="hud" style="display:none;">
+    <div id="crosshair"><div class="dot"></div></div>
+    <div id="grapple-indicator"></div>
+
+    <div id="info-panel">
+        <h2>Grapple</h2>
+        <div class="stat"><span class="label">Speed</span><span class="value" id="speed-val">0</span></div>
+        <div class="stat"><span class="label">Height</span><span class="value" id="height-val">0</span></div>
+        <div class="stat"><span class="label">Grapples</span><span class="value" id="grapple-count">0</span></div>
+    </div>
+
+    <div id="grapple-cooldown" class="ready">
+        <span class="icon">🪝</span>
+        <span class="cd-text">READY</span>
+    </div>
+
+    <div id="stamina-label">STAMINA</div>
+    <div id="stamina-container">
+        <div id="stamina-bar"></div>
+    </div>
+
+    <div id="controls-bar">
+        <div class="key-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</div>
+        <div class="key-hint"><kbd>⇧</kbd> Sprint</div>
+        <div class="key-hint"><kbd>␣</kbd> Jump</div>
+        <div class="key-hint"><kbd>E</kbd> Grapple</div>
+        <div class="key-hint"><kbd>Mouse</kbd> Look</div>
+    </div>
+</div>
+
+<div id="speed-lines"></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── GAME CONFIG ──────────────────────────────────────────────────
+const CONFIG = {
+    MOVE_SPEED: 8,
+    SPRINT_MULTIPLIER: 1.8,
+    JUMP_FORCE: 12,
+    GRAVITY: -28,
+    MOUSE_SENSITIVITY: 0.002,
+    CAMERA_DISTANCE: 8,
+    CAMERA_HEIGHT: 4,
+    CAMERA_SMOOTHING: 0.08,
+    GRAPPLE_RANGE: 50,
+    GRAPPLE_SPEED: 25,
+    GRAPPLE_COOLDOWN: 1.5,
+    MAX_STAMINA: 100,
+    SPRINT_DRAIN: 20,
+    STAMINA_REGEN: 15,
+    PLAYER_HEIGHT: 1.8,
+    PLAYER_RADIUS: 0.4,
+    FOG_COLOR: 0x1a1a2e,
+    SKY_COLOR: 0x0f0f23,
+    AMBIENT_COLOR: 0x334455,
+    SUN_COLOR: 0xffaa55,
+};
+
+// ── GAME STATE ───────────────────────────────────────────────────
+const state = {
+    keys: {},
+    mouseDown: false,
+    yaw: 0,
+    pitch: 0.3,
+    velocity: new THREE.Vector3(),
+    onGround: false,
+    isGrappling: false,
+    grappleTarget: null,
+    grappleLine: null,
+    grappleCooldown: 0,
+    grappleCount: 0,
+    stamina: CONFIG.MAX_STAMINA,
+    playerPos: new THREE.Vector3(0, 25, 0),
+    cameraPos: new THREE.Vector3(),
+    cameraTarget: new THREE.Vector3(),
+    collidables: [],
+    grappables: [],
+    started: false,
+};
+
+// ── HUD ELEMENTS ─────────────────────────────────────────────────
+const hudEl = document.getElementById('hud');
+const speedVal = document.getElementById('speed-val');
+const heightVal = document.getElementById('height-val');
+const grappleCountEl = document.getElementById('grapple-count');
+const staminaBar = document.getElementById('stamina-bar');
+const grappleCooldownEl = document.getElementById('grapple-cooldown');
+const grappleIndicator = document.getElementById('grapple-indicator');
+const speedLines = document.getElementById('speed-lines');
+const toastEl = document.getElementById('toast');
+
+// ── THREE.JS SETUP ───────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CONFIG.SKY_COLOR);
+scene.fog = new THREE.FogExp2(CONFIG.FOG_COLOR, 0.008);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.8;
+document.body.appendChild(renderer.domElement);
+
+// ── LIGHTING ─────────────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(CONFIG.AMBIENT_COLOR, 0.6);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(CONFIG.SUN_COLOR, 1.2);
+sunLight.position.set(50, 80, 30);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 200;
+sunLight.shadow.camera.left = -100;
+sunLight.shadow.camera.right = 100;
+sunLight.shadow.camera.top = 100;
+sunLight.shadow.camera.bottom = -100;
+scene.add(sunLight);
+
+const hemiLight = new THREE.HemisphereLight(0x446688, 0x223344, 0.4);
+scene.add(hemiLight);
+
+// Warm point lights (simulating city glow)
+const warmLight1 = new THREE.PointLight(0xff6633, 0.8, 60);
+warmLight1.position.set(-20, 5, -15);
+scene.add(warmLight1);
+
+const warmLight2 = new THREE.PointLight(0xffaa44, 0.6, 50);
+warmLight2.position.set(30, 8, 20);
+scene.add(warmLight2);
+
+// ── MATERIALS ────────────────────────────────────────────────────
+const materials = {
+    concrete: new THREE.MeshStandardMaterial({
+        color: 0x8a8578,
+        roughness: 0.9,
+        metalness: 0.05,
+    }),
+    concreteEdge: new THREE.MeshStandardMaterial({
+        color: 0x6e6a5f,
+        roughness: 0.85,
+        metalness: 0.05,
+    }),
+    waterTank: new THREE.MeshStandardMaterial({
+        color: 0x2a2a2a,
+        roughness: 0.3,
+        metalness: 0.7,
+    }),
+    waterTankBlue: new THREE.MeshStandardMaterial({
+        color: 0x1a3a5c,
+        roughness: 0.4,
+        metalness: 0.5,
+    }),
+    metal: new THREE.MeshStandardMaterial({
+        color: 0x555555,
+        roughness: 0.3,
+        metalness: 0.9,
+    }),
+    rust: new THREE.MeshStandardMaterial({
+        color: 0x8b4513,
+        roughness: 0.8,
+        metalness: 0.4,
+    }),
+    wall: new THREE.MeshStandardMaterial({
+        color: 0xc4b89a,
+        roughness: 0.95,
+        metalness: 0.0,
+    }),
+    wallDark: new THREE.MeshStandardMaterial({
+        color: 0x7a7062,
+        roughness: 0.9,
+        metalness: 0.05,
+    }),
+    player: new THREE.MeshStandardMaterial({
+        color: 0x00ffcc,
+        roughness: 0.3,
+        metalness: 0.6,
+        emissive: 0x00ffcc,
+        emissiveIntensity: 0.15,
+    }),
+    grappleRope: new THREE.LineBasicMaterial({
+        color: 0xff6b35,
+        linewidth: 2,
+    }),
+    ledge: new THREE.MeshStandardMaterial({
+        color: 0x9a8b73,
+        roughness: 0.7,
+        metalness: 0.1,
+    }),
+    glass: new THREE.MeshStandardMaterial({
+        color: 0x88ccff,
+        roughness: 0.1,
+        metalness: 0.2,
+        transparent: true,
+        opacity: 0.3,
+    }),
+    antenna: new THREE.MeshStandardMaterial({
+        color: 0xcccccc,
+        roughness: 0.2,
+        metalness: 0.95,
+    }),
+    ground: new THREE.MeshStandardMaterial({
+        color: 0x1a1a2e,
+        roughness: 1.0,
+        metalness: 0.0,
+    }),
+    clothesLine: new THREE.LineBasicMaterial({
+        color: 0xdddddd,
+    }),
+    fabric: new THREE.MeshStandardMaterial({
+        color: 0xe84393,
+        roughness: 0.9,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+    }),
+    satellite: new THREE.MeshStandardMaterial({
+        color: 0xdddddd,
+        roughness: 0.3,
+        metalness: 0.8,
+    }),
+};
+
+// ── CREATE PLAYER ────────────────────────────────────────────────
+const playerGroup = new THREE.Group();
+
+// Body
+const bodyGeo = new THREE.BoxGeometry(0.7, 1.0, 0.5);
+const body = new THREE.Mesh(bodyGeo, materials.player);
+body.position.y = 0.5;
+body.castShadow = true;
+playerGroup.add(body);
+
+// Head
+const headGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+const head = new THREE.Mesh(headGeo, materials.player);
+head.position.y = 1.3;
+head.castShadow = true;
+playerGroup.add(head);
+
+// Legs
+const legGeo = new THREE.BoxGeometry(0.25, 0.6, 0.3);
+const leftLeg = new THREE.Mesh(legGeo, new THREE.MeshStandardMaterial({
+    color: 0x222222, roughness: 0.8, metalness: 0.2
+}));
+leftLeg.position.set(-0.18, -0.2, 0);
+leftLeg.castShadow = true;
+playerGroup.add(leftLeg);
+
+const rightLeg = leftLeg.clone();
+rightLeg.position.set(0.18, -0.2, 0);
+playerGroup.add(rightLeg);
+
+// Arms
+const armGeo = new THREE.BoxGeometry(0.2, 0.7, 0.25);
+const leftArm = new THREE.Mesh(armGeo, materials.player);
+leftArm.position.set(-0.5, 0.5, 0);
+leftArm.castShadow = true;
+playerGroup.add(leftArm);
+
+const rightArm = leftArm.clone();
+rightArm.position.set(0.5, 0.5, 0);
+playerGroup.add(rightArm);
+
+playerGroup.position.copy(state.playerPos);
+scene.add(playerGroup);
+
+// ── WORLD BUILDING ───────────────────────────────────────────────
+
+function addCollidable(mesh) {
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    // Store bounding box
+    mesh.geometry.computeBoundingBox();
+    const box = new THREE.Box3().setFromObject(mesh);
+    state.collidables.push({ mesh, box });
+    return mesh;
+}
+
+function addGrappable(mesh, anchorPoint) {
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+    mesh.geometry.computeBoundingBox();
+    const box = new THREE.Box3().setFromObject(mesh);
+    state.collidables.push({ mesh, box });
+    state.grappables.push({ mesh, anchor: anchorPoint || mesh.position.clone().add(new THREE.Vector3(0, 1, 0)) });
+    return mesh;
+}
+
+// ── MAIN BUILDING (Player starts here) ──────────────────────────
+function createMainBuilding() {
+    // Main rooftop slab
+    const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(30, 1, 25),
+        materials.concrete
+    );
+    roof.position.set(0, 20, 0);
+    addCollidable(roof);
+
+    // Parapet walls
+    const paraWidth = 0.5;
+    const paraHeight = 1.2;
+
+    // Front parapet
+    const frontPara = new THREE.Mesh(
+        new THREE.BoxGeometry(30, paraHeight, paraWidth),
+        materials.concreteEdge
+    );
+    frontPara.position.set(0, 20.5 + paraHeight/2, 12.5);
+    addCollidable(frontPara);
+
+    // Back parapet
+    const backPara = frontPara.clone();
+    backPara.position.set(0, 20.5 + paraHeight/2, -12.5);
+    addCollidable(backPara);
+
+    // Left parapet
+    const leftPara = new THREE.Mesh(
+        new THREE.BoxGeometry(paraWidth, paraHeight, 25),
+        materials.concreteEdge
+    );
+    leftPara.position.set(-15, 20.5 + paraHeight/2, 0);
+    addCollidable(leftPara);
+
+    // Right parapet
+    const rightPara = leftPara.clone();
+    rightPara.position.set(15, 20.5 + paraHeight/2, 0);
+    addCollidable(rightPara);
+
+    // Staircase room (access to roof)
+    const stairRoom = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 3.5, 4),
+        materials.wallDark
+    );
+    stairRoom.position.set(-10, 22.25, -8);
+    addCollidable(stairRoom);
+
+    // Staircase room top (jumpable ledge)
+    const stairRoomTop = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, 0.3, 4.5),
+        materials.ledge
+    );
+    stairRoomTop.position.set(-10, 24.15, -8);
+    addGrappable(stairRoomTop, new THREE.Vector3(-10, 24.5, -8));
+
+    // Staircase room door
+    const door = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 2.2, 0.1),
+        materials.rust
+    );
+    door.position.set(-10, 21.6, -5.99);
+    scene.add(door);
+
+    // Building body below roof
+    const buildingBody = new THREE.Mesh(
+        new THREE.BoxGeometry(30, 20, 25),
+        materials.wall
+    );
+    buildingBody.position.set(0, 10, 0);
+    addCollidable(buildingBody);
+}
+
+// ── WATER TANKS ──────────────────────────────────────────────────
+function createWaterTanks() {
+    // Large cylindrical-ish water tank (approximated with box)
+    const tank1 = new THREE.Mesh(
+        new THREE.BoxGeometry(3, 4, 3),
+        materials.waterTank
+    );
+    tank1.position.set(10, 22.5, -8);
+    addGrappable(tank1, new THREE.Vector3(10, 25, -8));
+
+    // Tank stand legs
+    for (let dx of [-1, 1]) {
+        for (let dz of [-1, 1]) {
+            const leg = new THREE.Mesh(
+                new THREE.BoxGeometry(0.3, 2, 0.3),
+                materials.metal
+            );
+            leg.position.set(10 + dx * 1.2, 21.5, -8 + dz * 1.2);
+            scene.add(leg);
+            leg.castShadow = true;
+        }
+    }
+
+    // Second smaller tank (blue)
+    const tank2 = new THREE.Mesh(
+        new THREE.BoxGeometry(2, 2.5, 2),
+        materials.waterTankBlue
+    );
+    tank2.position.set(6, 21.75, 8);
+    addGrappable(tank2, new THREE.Vector3(6, 23.5, 8));
+
+    // Tank stand
+    const stand2 = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 1, 2.2),
+        materials.metal
+    );
+    stand2.position.set(6, 21, 8);
+    addCollidable(stand2);
+}
+
+// ── ANTENNA / POLES ──────────────────────────────────────────────
+function createPoles() {
+    // Tall antenna pole
+    const antenna = new THREE.Mesh(
+        new THREE.BoxGeometry(0.15, 8, 0.15),
+        materials.antenna
+    );
+    antenna.position.set(12, 24.5, 10);
+    addGrappable(antenna, new THREE.Vector3(12, 29, 10));
+
+    // Antenna cross bars
+    const crossBar1 = new THREE.Mesh(
+        new THREE.BoxGeometry(2, 0.1, 0.1),
+        materials.antenna
+    );
+    crossBar1.position.set(12, 27, 10);
+    scene.add(crossBar1);
+
+    const crossBar2 = crossBar1.clone();
+    crossBar2.position.set(12, 26, 10);
+    scene.add(crossBar2);
+
+    // Shorter pole with satellite dish
+    const pole2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 5, 0.12),
+        materials.metal
+    );
+    pole2.position.set(-12, 23, 9);
+    addGrappable(pole2, new THREE.Vector3(-12, 26, 9));
+
+    // Satellite dish (box proxy)
+    const dish = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 1.5, 0.3),
+        materials.satellite
+    );
+    dish.position.set(-12, 25, 9);
+    dish.rotation.y = Math.PI / 4;
+    dish.rotation.x = -0.3;
+    scene.add(dish);
+    dish.castShadow = true;
+
+    // Railing poles along edge
+    for (let i = 0; i < 6; i++) {
+        const railing = new THREE.Mesh(
+            new THREE.BoxGeometry(0.08, 1.5, 0.08),
+            materials.metal
+        );
+        railing.position.set(-14.7, 21.5, -10 + i * 4);
+        scene.add(railing);
+    }
+}
+
+// ── NEIGHBORING BUILDINGS ────────────────────────────────────────
+function createNeighborBuildings() {
+    const buildings = [
+        // Building to the right (taller)
+        { pos: [25, 12.5, -5], size: [18, 25, 20], roofH: 25, hasLedge: true },
+        // Building behind (shorter)
+        { pos: [-5, 9, -28], size: [22, 18, 16], roofH: 18, hasLedge: true },
+        // Building front-left (medium)
+        { pos: [-28, 10, 10], size: [16, 20, 18], roofH: 20, hasLedge: true },
+        // Building far right (tall)
+        { pos: [50, 17.5, 10], size: [20, 35, 22], roofH: 35, hasLedge: false },
+        // Building far left
+        { pos: [-50, 12, -10], size: [18, 24, 20], roofH: 24, hasLedge: false },
+        // Bridge building (connects to right building)
+        { pos: [25, 12, 18], size: [14, 24, 14], roofH: 24, hasLedge: true },
+    ];
+
+    buildings.forEach(b => {
+        const building = new THREE.Mesh(
+            new THREE.BoxGeometry(...b.size),
+            materials.wall
+        );
+        building.position.set(...b.pos);
+        addCollidable(building);
+
+        // Roof surface
+        const roof = new THREE.Mesh(
+            new THREE.BoxGeometry(b.size[0] + 0.5, 0.3, b.size[2] + 0.5),
+            materials.concrete
+        );
+        roof.position.set(b.pos[0], b.roofH + 0.15, b.pos[2]);
+        addCollidable(roof);
+
+        // Some buildings get water tanks
+        if (b.hasLedge) {
+            const tank = new THREE.Mesh(
+                new THREE.BoxGeometry(2, 2.5, 2),
+                materials.waterTank
+            );
+            tank.position.set(b.pos[0] + 3, b.roofH + 1.5, b.pos[2] - 2);
+            addGrappable(tank, new THREE.Vector3(b.pos[0] + 3, b.roofH + 3, b.pos[2] - 2));
+        }
+
+        // Ledges on some buildings
+        if (b.hasLedge) {
+            const ledge = new THREE.Mesh(
+                new THREE.BoxGeometry(b.size[0] + 1, 0.4, 1.2),
+                materials.ledge
+            );
+            const ledgeY = b.roofH * 0.65;
+            ledge.position.set(b.pos[0], ledgeY, b.pos[2] + b.size[2] / 2 + 0.5);
+            addGrappable(ledge, new THREE.Vector3(b.pos[0], ledgeY + 0.5, b.pos[2] + b.size[2] / 2 + 0.5));
+        }
+    });
+
+    // Gap jump platform (floating platform between buildings)
+    const platform = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 0.5, 4),
+        materials.ledge
+    );
+    platform.position.set(16.5, 22, -15);
+    addGrappable(platform, new THREE.Vector3(16.5, 23, -15));
+}
+
+// ── CLOTHESLINES ─────────────────────────────────────────────────
+function createClotheslines() {
+    // Clothesline poles
+    const poleA = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 2.5, 0.1),
+        materials.metal
+    );
+    poleA.position.set(-5, 21.75, 5);
+    scene.add(poleA);
+
+    const poleB = poleA.clone();
+    poleB.position.set(3, 21.75, 5);
+    scene.add(poleB);
+
+    // Line between poles
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-5, 23, 5),
+        new THREE.Vector3(3, 23, 5),
+    ]);
+    const line = new THREE.Line(lineGeo, materials.clothesLine);
+    scene.add(line);
+
+    // Hanging clothes (colored rectangles)
+    const colors = [0xe84393, 0x00b894, 0xfdcb6e, 0x6c5ce7, 0xe17055];
+    for (let i = 0; i < 5; i++) {
+        const cloth = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.8, 1.2),
+            new THREE.MeshStandardMaterial({
+                color: colors[i],
+                roughness: 0.9,
+                side: THREE.DoubleSide,
+            })
+        );
+        cloth.position.set(-4 + i * 1.5, 22.2, 5);
+        cloth.rotation.y = Math.random() * 0.3;
+        scene.add(cloth);
+    }
+}
+
+// ── GROUND PLANE ─────────────────────────────────────────────────
+function createGround() {
+    const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(400, 400),
+        materials.ground
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -1;
+    ground.receiveShadow = true;
+    scene.add(ground);
+    // Ground collision
+    state.collidables.push({
+        mesh: ground,
+        box: new THREE.Box3(
+            new THREE.Vector3(-200, -2, -200),
+            new THREE.Vector3(200, -0.5, 200)
+        )
+    });
+}
+
+// ── SCATTERED CITY SILHOUETTE ───────────────────────────────────
+function createCitySilhouette() {
+    const silMat = new THREE.MeshStandardMaterial({
+        color: 0x0f0f1a,
+        roughness: 1,
+        metalness: 0,
+    });
+
+    for (let i = 0; i < 60; i++) {
+        const w = 8 + Math.random() * 15;
+        const h = 10 + Math.random() * 40;
+        const d = 8 + Math.random() * 15;
+        const building = new THREE.Mesh(
+            new THREE.BoxGeometry(w, h, d),
+            silMat
+        );
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 80 + Math.random() * 120;
+        building.position.set(
+            Math.cos(angle) * dist,
+            h / 2 - 1,
+            Math.sin(angle) * dist
+        );
+        building.receiveShadow = true;
+        scene.add(building);
+
+        // Random lit windows
+        if (Math.random() > 0.4) {
+            const windowCount = Math.floor(Math.random() * 6) + 2;
+            for (let j = 0; j < windowCount; j++) {
+                const win = new THREE.Mesh(
+                    new THREE.BoxGeometry(1, 1.2, 0.1),
+                    new THREE.MeshBasicMaterial({
+                        color: new THREE.Color().setHSL(0.1, 0.6, 0.3 + Math.random() * 0.4),
+                    })
+                );
+                win.position.set(
+                    building.position.x + (Math.random() - 0.5) * w * 0.7,
+                    Math.random() * h * 0.8 + 2,
+                    building.position.z + d / 2 + 0.06
+                );
+                scene.add(win);
+            }
+        }
+    }
+}
+
+// ── AC UNITS & DETAILS ──────────────────────────────────────────
+function createRooftopDetails() {
+    // AC outdoor units
+    const acPositions = [[3, 20.8, -10], [-3, 20.8, -10], [8, 20.8, 3]];
+    acPositions.forEach(pos => {
+        const ac = new THREE.Mesh(
+            new THREE.BoxGeometry(1.2, 0.8, 0.6),
+            materials.metal
+        );
+        ac.position.set(...pos);
+        addCollidable(ac);
+
+        // AC fan grill
+        const grill = new THREE.Mesh(
+            new THREE.BoxGeometry(0.8, 0.6, 0.02),
+            new THREE.MeshStandardMaterial({
+                color: 0x333333,
+                roughness: 0.5,
+                metalness: 0.8,
+            })
+        );
+        grill.position.set(pos[0], pos[1], pos[2] + 0.31);
+        scene.add(grill);
+    });
+
+    // Pipes running along roof
+    const pipeGeo = new THREE.BoxGeometry(0.12, 0.12, 20);
+    const pipe1 = new THREE.Mesh(pipeGeo, materials.rust);
+    pipe1.position.set(14, 20.65, 0);
+    scene.add(pipe1);
+
+    const pipe2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.12, 15),
+        materials.rust
+    );
+    pipe2.position.set(-8, 20.65, 3);
+    pipe2.rotation.y = Math.PI / 6;
+    scene.add(pipe2);
+
+    // Random debris/boxes
+    const debrisPositions = [[2, 20.75, -3], [-6, 20.75, 6], [0, 20.75, 10]];
+    debrisPositions.forEach(pos => {
+        const debris = new THREE.Mesh(
+            new THREE.BoxGeometry(
+                0.5 + Math.random() * 0.5,
+                0.5 + Math.random() * 0.3,
+                0.5 + Math.random() * 0.5
+            ),
+            new THREE.MeshStandardMaterial({
+                color: new THREE.Color().setHSL(0.08, 0.3, 0.3 + Math.random() * 0.2),
+                roughness: 0.9,
+            })
+        );
+        debris.position.set(...pos);
+        debris.rotation.y = Math.random() * Math.PI;
+        addCollidable(debris);
+    });
+}
+
+// ── SKYBOX STARS ─────────────────────────────────────────────────
+function createStars() {
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = 2000;
+    const positions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.random() * Math.PI;
+        const r = 200;
+        positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = Math.abs(r * Math.cos(phi));
+        positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const starMat = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.5,
+        sizeAttenuation: true,
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+}
+
+// ── BUILD WORLD ──────────────────────────────────────────────────
+createMainBuilding();
+createWaterTanks();
+createPoles();
+createNeighborBuildings();
+createClotheslines();
+createGround();
+createCitySilhouette();
+createRooftopDetails();
+createStars();
+
+// ── PLAYER SPAWN ─────────────────────────────────────────────────
+state.playerPos.set(0, 22, 0);
+playerGroup.position.copy(state.playerPos);
+
+// ── INPUT HANDLING ───────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+    state.keys[e.code] = true;
+});
+document.addEventListener('keyup', e => {
+    state.keys[e.code] = false;
+});
+document.addEventListener('mousedown', () => { state.mouseDown = true; });
+document.addEventListener('mouseup', () => { state.mouseDown = false; });
+
+document.addEventListener('mousemove', e => {
+    if (!state.started || !document.pointerLockElement) return;
+    state.yaw -= e.movementX * CONFIG.MOUSE_SENSITIVITY;
+    state.pitch -= e.movementY * CONFIG.MOUSE_SENSITIVITY;
+    state.pitch = Math.max(-1.2, Math.min(1.2, state.pitch));
+});
+
+// ── START GAME ───────────────────────────────────────────────────
+document.getElementById('start-btn').addEventListener('click', () => {
+    document.body.requestPointerLock();
+    document.getElementById('splash').classList.add('hidden');
+    hudEl.style.display = 'block';
+    state.started = true;
+    showToast('REACH THE ROOFTOPS');
+});
+
+document.addEventListener('pointerlockchange', () => {
+    if (!document.pointerLockElement && state.started) {
+        // Show a small instruction
+    }
+});
+
+// Click to re-lock
+renderer.domElement.addEventListener('click', () => {
+    if (state.started && !document.pointerLockElement) {
+        document.body.requestPointerLock();
+    }
+});
+
+// ── TOAST NOTIFICATION ───────────────────────────────────────────
+let toastTimer = null;
+function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
+
+// ── COLLISION DETECTION ──────────────────────────────────────────
+function getPlayerBox() {
+    const halfW = CONFIG.PLAYER_RADIUS;
+    const h = CONFIG.PLAYER_HEIGHT;
+    return new THREE.Box3(
+        new THREE.Vector3(
+            state.playerPos.x - halfW,
+            state.playerPos.y - 0.5,
+            state.playerPos.z - halfW
+        ),
+        new THREE.Vector3(
+            state.playerPos.x + halfW,
+            state.playerPos.y - 0.5 + h,
+            state.playerPos.z + halfW
+        )
+    );
+}
+
+function resolveCollisions() {
+    const playerBox = getPlayerBox();
+    state.onGround = false;
+
+    for (const obj of state.collidables) {
+        if (!playerBox.intersectsBox(obj.box)) continue;
+
+        const intersection = playerBox.clone().intersect(obj.box);
+        const size = new THREE.Vector3();
+        intersection.getSize(size);
+
+        // Find the smallest overlap axis
+        const overlaps = [
+            { axis: 'x', size: size.x },
+            { axis: 'y', size: size.y },
+            { axis: 'z', size: size.z },
+        ];
+        overlaps.sort((a, b) => a.size - b.size);
+        const smallest = overlaps[0];
+
+        const playerCenter = new THREE.Vector3();
+        playerBox.getCenter(playerCenter);
+
+        const objCenter = new THREE.Vector3();
+        obj.box.getCenter(objCenter);
+
+        if (smallest.axis === 'y') {
+            if (playerCenter.y > objCenter.y) {
+                // Landing on top
+                state.playerPos.y = obj.box.max.y + 0.5;
+                if (state.velocity.y < 0) {
+                    state.velocity.y = 0;
+                    state.onGround = true;
+                }
+            } else {
+                // Hitting ceiling
+                state.playerPos.y = obj.box.min.y - CONFIG.PLAYER_HEIGHT - 0.5;
+                if (state.velocity.y > 0) state.velocity.y = 0;
+            }
+        } else if (smallest.axis === 'x') {
+            if (playerCenter.x > objCenter.x) {
+                state.playerPos.x += size.x;
+            } else {
+                state.playerPos.x -= size.x;
+            }
+            state.velocity.x = 0;
+        } else {
+            if (playerCenter.z > objCenter.z) {
+                state.playerPos.z += size.z;
+            } else {
+                state.playerPos.z -= size.z;
+            }
+            state.velocity.z = 0;
+        }
+    }
+}
+
+// ── GRAPPLE MECHANICS ────────────────────────────────────────────
+function findNearestGrappable() {
+    let nearest = null;
+    let nearestDist = CONFIG.GRAPPLE_RANGE;
+
+    // Camera forward direction for aiming preference
+    const forward = new THREE.Vector3(
+        Math.sin(state.yaw) * Math.cos(state.pitch),
+        Math.sin(state.pitch),
+        Math.cos(state.yaw) * Math.cos(state.pitch)
+    ).normalize();
+
+    for (const g of state.grappables) {
+        const toTarget = g.anchor.clone().sub(state.playerPos);
+        const dist = toTarget.length();
+        if (dist > CONFIG.GRAPPLE_RANGE) continue;
+
+        // Weighted by distance and aim direction
+        const dirToTarget = toTarget.clone().normalize();
+        const dot = forward.dot(dirToTarget);
+        const score = dist * (1 - dot * 0.5);
+
+        if (score < nearestDist) {
+            nearestDist = score;
+            nearest = g;
+        }
+    }
+    return nearest;
+}
+
+function startGrapple() {
+    if (state.grappleCooldown > 0 || state.isGrappling) return;
+
+    const target = findNearestGrappable();
+    if (!target) {
+        showToast('NO TARGET IN RANGE');
+        return;
+    }
+
+    state.isGrappling = true;
+    state.grappleTarget = target.anchor.clone();
+    state.grappleCount++;
+    state.grappleCooldown = CONFIG.GRAPPLE_COOLDOWN;
+
+    // Create grapple line
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        state.playerPos.clone(),
+        state.grappleTarget.clone(),
+    ]);
+    state.grappleLine = new THREE.Line(lineGeo, materials.grappleRope);
+    scene.add(state.grappleLine);
+
+    showToast('GRAPPLE!');
+}
+
+function updateGrapple(dt) {
+    if (!state.isGrappling) return;
+
+    const toTarget = state.grappleTarget.clone().sub(state.playerPos);
+    const dist = toTarget.length();
+
+    if (dist < 2.5) {
+        endGrapple();
+        return;
+    }
+
+    // Pull player toward target
+    const dir = toTarget.normalize();
+    state.velocity.copy(dir.multiplyScalar(CONFIG.GRAPPLE_SPEED));
+    // Add a slight upward boost
+    state.velocity.y += 3;
+
+    // Update line
+    if (state.grappleLine) {
+        const positions = state.grappleLine.geometry.attributes.position.array;
+        positions[0] = state.playerPos.x;
+        positions[1] = state.playerPos.y + 1;
+        positions[2] = state.playerPos.z;
+        positions[3] = state.grappleTarget.x;
+        positions[4] = state.grappleTarget.y;
+        positions[5] = state.grappleTarget.z;
+        state.grappleLine.geometry.attributes.position.needsUpdate = true;
+    }
+}
+
+function endGrapple() {
+    state.isGrappling = false;
+    if (state.grappleLine) {
+        scene.remove(state.grappleLine);
+        state.grappleLine.geometry.dispose();
+        state.grappleLine = null;
+    }
+    // Give upward momentum at the end
+    state.velocity.y = Math.max(state.velocity.y, 6);
+}
+
+// ── UPDATE LOOP ──────────────────────────────────────────────────
+function updateCollidableBoxes() {
+    for (const c of state.collidables) {
+        // Boxes are static, but recompute if needed
+    }
+}
+
+let prevTime = performance.now();
+
+function update() {
+    const now = performance.now();
+    const dt = Math.min((now - prevTime) / 1000, 0.05);
+    prevTime = now;
+
+    if (!state.started) {
+        renderer.render(scene, camera);
+        requestAnimationFrame(update);
+        return;
+    }
+
+    // ── Movement Direction ──
+    const forward = new THREE.Vector3(Math.sin(state.yaw), 0, Math.cos(state.yaw));
+    const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+    const isSprinting = state.keys['ShiftLeft'] || state.keys['ShiftRight'];
+    let speed = CONFIG.MOVE_SPEED;
+    if (isSprinting && state.stamina > 0) {
+        speed *= CONFIG.SPRINT_MULTIPLIER;
+        state.stamina -= CONFIG.SPRINT_DRAIN * dt;
+    } else {
+        state.stamina = Math.min(CONFIG.MAX_STAMINA, state.stamina + CONFIG.STAMINA_REGEN * dt);
+    }
+    state.stamina = Math.max(0, state.stamina);
+
+    // Movement input
+    const moveDir = new THREE.Vector3();
+    if (state.keys['KeyW']) moveDir.add(forward);
+    if (state.keys['KeyS']) moveDir.sub(forward);
+    if (state.keys['KeyA']) moveDir.sub(right);
+    if (state.keys['KeyD']) moveDir.add(right);
+
+    if (moveDir.lengthSq() > 0) {
+        moveDir.normalize();
+    }
+
+    if (!state.isGrappling) {
+        // Apply horizontal movement with damping
+        const targetVelX = moveDir.x * speed;
+        const targetVelZ = moveDir.z * speed;
+        const accel = state.onGround ? 15 : 5;
+        state.velocity.x += (targetVelX - state.velocity.x) * Math.min(accel * dt, 1);
+        state.velocity.z += (targetVelZ - state.velocity.z) * Math.min(accel * dt, 1);
+
+        // Gravity
+        state.velocity.y += CONFIG.GRAVITY * dt;
+
+        // Jump
+        if ((state.keys['Space']) && state.onGround) {
+            state.velocity.y = CONFIG.JUMP_FORCE;
+            state.onGround = false;
+        }
+    }
+
+    // Grapple
+    if (state.keys['KeyE'] && !state.isGrappling) {
+        startGrapple();
+        state.keys['KeyE'] = false; // Consume key
+    }
+    // Release grapple
+    if (!state.keys['KeyE'] && state.isGrappling) {
+        // Let the grapple continue until close to target
+    }
+
+    updateGrapple(dt);
+
+    // Cooldown
+    if (state.grappleCooldown > 0) {
+        state.grappleCooldown -= dt;
+    }
+
+    // Apply velocity
+    state.playerPos.x += state.velocity.x * dt;
+    state.playerPos.y += state.velocity.y * dt;
+    state.playerPos.z += state.velocity.z * dt;
+
+    // Resolve collisions
+    resolveCollisions();
+
+    // Failsafe floor
+    if (state.playerPos.y < -0.5) {
+        state.playerPos.set(0, 22, 0);
+        state.velocity.set(0, 0, 0);
+        showToast('RESPAWNED');
+    }
+
+    // ── Update Player Model ──
+    playerGroup.position.copy(state.playerPos);
+    playerGroup.rotation.y = state.yaw + Math.PI;
+
+    // Leg animation
+    if (moveDir.lengthSq() > 0 && state.onGround) {
+        const legSwing = Math.sin(now * 0.008) * 0.4;
+        leftLeg.rotation.x = legSwing;
+        rightLeg.rotation.x = -legSwing;
+        leftArm.rotation.x = -legSwing * 0.5;
+        rightArm.rotation.x = legSwing * 0.5;
+    } else {
+        leftLeg.rotation.x *= 0.9;
+        rightLeg.rotation.x *= 0.9;
+        leftArm.rotation.x *= 0.9;
+        rightArm.rotation.x *= 0.9;
+    }
+
+    // ── Camera ──
+    const camTargetPos = new THREE.Vector3(
+        state.playerPos.x - Math.sin(state.yaw) * Math.cos(state.pitch) * CONFIG.CAMERA_DISTANCE,
+        state.playerPos.y + CONFIG.CAMERA_HEIGHT + Math.sin(state.pitch) * CONFIG.CAMERA_DISTANCE * 0.5,
+        state.playerPos.z - Math.cos(state.yaw) * Math.cos(state.pitch) * CONFIG.CAMERA_DISTANCE
+    );
+
+    state.cameraPos.lerp(camTargetPos, CONFIG.CAMERA_SMOOTHING + dt * 3);
+    const lookAtPos = state.playerPos.clone().add(new THREE.Vector3(0, 1.5, 0));
+    state.cameraTarget.lerp(lookAtPos, CONFIG.CAMERA_SMOOTHING + dt * 3);
+
+    camera.position.copy(state.cameraPos);
+    camera.lookAt(state.cameraTarget);
+
+    // FOV effect for sprinting
+    const targetFov = isSprinting && moveDir.lengthSq() > 0 ? 80 : 70;
+    camera.fov += (targetFov - camera.fov) * 0.05;
+    camera.updateProjectionMatrix();
+
+    // ── Update HUD ──
+    const horizSpeed = Math.sqrt(state.velocity.x ** 2 + state.velocity.z ** 2);
+    speedVal.textContent = horizSpeed.toFixed(1);
+    heightVal.textContent = state.playerPos.y.toFixed(1);
+    grappleCountEl.textContent = state.grappleCount;
+    staminaBar.style.width = (state.stamina / CONFIG.MAX_STAMINA * 100) + '%';
+
+    // Stamina bar color
+    if (state.stamina < 20) {
+        staminaBar.style.background = 'linear-gradient(90deg, #ff4444, #ff6666)';
+    } else {
+        staminaBar.style.background = 'linear-gradient(90deg, #00ffcc, #00cc99)';
+    }
+
+    // Grapple cooldown indicator
+    if (state.grappleCooldown > 0) {
+        grappleCooldownEl.classList.remove('ready');
+        grappleCooldownEl.querySelector('.cd-text').textContent =
+            state.grappleCooldown.toFixed(1) + 's';
+    } else {
+        grappleCooldownEl.classList.add('ready');
+        grappleCooldownEl.querySelector('.cd-text').textContent = 'READY';
+    }
+
+    // Grapple target indicator
+    const nearestTarget = findNearestGrappable();
+    if (nearestTarget && state.grappleCooldown <= 0) {
+        grappleIndicator.classList.add('active');
+    } else {
+        grappleIndicator.classList.remove('active');
+    }
+
+    // Speed lines effect
+    if (horizSpeed > 15 || state.isGrappling) {
+        speedLines.classList.add('active');
+    } else {
+        speedLines.classList.remove('active');
+    }
+
+    // ── Render ──
+    renderer.render(scene, camera);
+    requestAnimationFrame(update);
+}
+
+requestAnimationFrame(update);
+
+// ── WINDOW RESIZE ────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
